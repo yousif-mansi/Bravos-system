@@ -687,7 +687,6 @@ test("schema 2 individual paid units and signed-in session survive upgrade and o
     ]);
     expect(restored.effects[0]?.quantity).toBe(1);
     await again.reload();
-    const saleRow = again.getByTestId("sale-list").getByRole("row").filter({ has: again.getByRole("cell", { name: customerName, exact: true }) });
     await expect(saleRow).toContainText("كاشير تجريبي");
     await saleRow.getByRole("button", { name: "فتح التفاصيل" }).click();
     await expect(again.getByTestId("sale-details")).toContainText("199");
