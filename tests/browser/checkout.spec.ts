@@ -57,8 +57,8 @@ test("guest reviews configured delivery and discounts while a newer cart item su
   await addPublicProduct(page, catalog.productId);
   await cartLink(page).click();
   await expect(page).toHaveURL(/\/cart$/);
-  await expect(page.getByRole("heading", { name: "Bag", exact: true })).toBeVisible();
-  await expect(page.getByRole("complementary", { name: "Bag summary" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Cart", exact: true })).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "Cart summary" })).toBeVisible();
   const checkoutLink = page.getByRole("link", { name: "Checkout", exact: true });
   await expect(checkoutLink).toBeVisible();
   await expect(checkoutLink).toHaveAttribute("href", "/checkout");
@@ -388,12 +388,12 @@ test("closed public ordering keeps the cart and shows the closure screen", async
 
   await page.goto("http://127.0.0.1:3001/checkout");
   await expect(page.getByRole("heading", { name: "Ordering on the store is not available right now" })).toBeVisible();
-  await expect(page.getByText("You can browse products and keep what you added to the bag")).toBeVisible();
+  await expect(page.getByText("You can browse products and keep what you added to the cart")).toBeVisible();
   await expect(page.getByRole("form", { name: "Checkout" })).toHaveCount(0);
-  await page.getByRole("link", { name: "View bag" }).click();
+  await page.getByRole("link", { name: "View cart" }).click();
   await expect(page).toHaveURL(/\/cart$/);
   await expect(cartLink(page)).toContainText("1");
-  await expect(page.getByRole("region", { name: "Bag items" }).getByRole("heading", { name: "قميص CLOSED-ORDERING-E2E-28", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Cart items" }).getByRole("heading", { name: "قميص CLOSED-ORDERING-E2E-28", exact: true })).toBeVisible();
 });
 
 function optionalDeliveryDetails(form: ReturnType<Page["getByRole"]>) {
@@ -520,8 +520,8 @@ async function seedCheckoutProduct(page: Page, code: string, pricePiasters: numb
 async function addPublicProduct(page: Page, productId: string, quantity = 1) {
   await page.goto(`http://127.0.0.1:3001/products/${productId}`);
   if (quantity !== 1) await page.getByLabel("Quantity").fill(String(quantity));
-  await page.getByRole("button", { name: "Add to bag" }).click();
-  await expect(page.getByRole("status")).toContainText("Added to your bag.");
+  await page.getByRole("button", { name: "Add to cart" }).click();
+  await expect(page.getByRole("status")).toContainText("Added to your cart.");
 }
 
 async function completePhysicalSale(page: Page, variantId: string, quantity: number) {

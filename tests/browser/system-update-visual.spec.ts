@@ -147,17 +147,17 @@ test("staff intake is product-level and storefront options share one quantity", 
   const selectedPrice = page.locator("p", { hasText: "Selected price" }).locator("strong");
   const priceBefore = await selectedPrice.innerText();
   await page.locator("#product-quantity").fill("2");
-  await page.locator(".purchase-panel").getByRole("button", { name: "Add to bag" }).click();
-  await expect(page.locator("#product-availability")).toContainText("In your bag: 2.");
+  await page.locator(".purchase-panel").getByRole("button", { name: "Add to cart" }).click();
+  await expect(page.locator("#product-availability")).toContainText("In your cart: 2.");
   await colors.nth(1).check();
   await expect(selectedPrice).toHaveText(priceBefore);
   await expect(page.locator("#product-availability")).toContainText("You can add up to 1");
   await page.locator("#product-quantity").fill("2");
   await expect(page.locator("#product-quantity-guidance")).toContainText("Reduce the quantity to 1.");
   await page.locator("#product-quantity").fill("1");
-  await page.locator(".purchase-panel").getByRole("button", { name: "Add to bag" }).click();
-  await expect(page.locator("#product-availability")).toContainText("In your bag: 3.");
-  await expect(page.locator(".purchase-panel").getByRole("button", { name: "Available quantity is in your bag" })).toBeVisible();
+  await page.locator(".purchase-panel").getByRole("button", { name: "Add to cart" }).click();
+  await expect(page.locator("#product-availability")).toContainText("In your cart: 3.");
+  await expect(page.locator(".purchase-panel").getByRole("button", { name: "Available quantity is in your cart" })).toBeVisible();
   await page.screenshot({ path: path.join(visualDir, "storefront-product.png"), fullPage: true });
 
   await page.setViewportSize({ width: 390, height: 844 });

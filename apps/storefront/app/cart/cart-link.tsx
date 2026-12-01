@@ -10,8 +10,8 @@ export function CartLink() {
   return (
     <>
       <Link href="/cart">
-        Bag <span className="cart-count" aria-label={`${count} ${count === 1 ? "item" : "items"} in bag`}>{count}</span>
-        {hydrated && storageStatus !== "ready" ? <span className="cart-storage-indicator" aria-label="Bag not saved">!</span> : null}
+        Cart <span className="cart-count" aria-label={`${count} ${count === 1 ? "item" : "items"} in cart`}>{count}</span>
+        {hydrated && storageStatus !== "ready" ? <span className="cart-storage-indicator" aria-label="Cart not saved">!</span> : null}
       </Link>
       <BagPreview />
     </>

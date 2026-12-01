@@ -43,7 +43,7 @@ export function ProductPurchasePanel({ product, gallery, introduction, sizeGuide
   );
   const remaining = Math.max(0, (selected?.availableQuantity ?? 0) - alreadyInCart);
   const addDisabled = !product.orderable || !selected || remaining === 0 || !Number.isInteger(quantity) || quantity < 1 || quantity > remaining || adding;
-  const addLabel = adding ? "Adding…" : remaining === 0 && selected ? "Available quantity is in your bag" : "Add to bag";
+  const addLabel = adding ? "Adding…" : remaining === 0 && selected ? "Available quantity is in your cart" : "Add to cart";
   const quantityGuidance = !selected || remaining === 0
     ? ""
     : !Number.isInteger(quantity) || quantity < 1
@@ -104,10 +104,10 @@ export function ProductPurchasePanel({ product, gallery, introduction, sizeGuide
         quantity,
       });
       setAddedSuccessfully(added);
-      setMessage(added ? "Added to your bag." : "This quantity can't be added with the current stock. Review the selection and quantity.");
+      setMessage(added ? "Added to your cart." : "This quantity can't be added with the current stock. Review the selection and quantity.");
     } catch {
       setAddedSuccessfully(false);
-      setMessage("This selection couldn't be added to your bag. Try again.");
+      setMessage("This selection couldn't be added to your cart. Try again.");
     } finally {
       addingRef.current = false;
       setAdding(false);
@@ -240,19 +240,19 @@ export function ProductPurchasePanel({ product, gallery, introduction, sizeGuide
           ) : null}
           {product.orderable ? (
             <p id="product-availability" className={styles.stockNote}>
-              {selected ? remaining > 0 ? `You can add up to ${remaining} of this selection.` : "You added the available quantity of this selection to your bag." : "Choose a size and color first."}
-              {alreadyInCart > 0 ? <span> In your bag: {alreadyInCart}.</span> : null}
+              {selected ? remaining > 0 ? `You can add up to ${remaining} of this selection.` : "You added the available quantity of this selection to your cart." : "Choose a size and color first."}
+              {alreadyInCart > 0 ? <span> In your cart: {alreadyInCart}.</span> : null}
             </p>
           ) : null}
           <p className={message ? addedSuccessfully ? styles.successFeedback : styles.failureFeedback : styles.emptyFeedback} role="status" aria-live="polite" aria-atomic="true">
-            {message} {addedSuccessfully ? <Link href="/cart">View bag</Link> : null}
+            {message} {addedSuccessfully ? <Link href="/cart">View cart</Link> : null}
           </p>
-          {product.orderable ? <p className={styles.purchaseNote}>Adding to your bag does not reserve the item. Availability is checked when you submit the order.</p> : null}
+          {product.orderable ? <p className={styles.purchaseNote}>Adding to your cart does not reserve the item. Availability is checked when you submit the order.</p> : null}
         </section>
       </section>
       {sizeGuide ? <section className={styles.chapters} aria-label="Product information">{sizeGuide}</section> : null}
       {product.orderable ? (
-        <div className={styles.mobileBar} aria-label="Add product to bag">
+        <div className={styles.mobileBar} aria-label="Add product to cart">
           <div className={styles.mobileSelection}>
             <strong>{selected ? formatEgp(selected.sellingPricePiasters) : "Choose size and color"}</strong>
             {selected ? (
@@ -270,7 +270,7 @@ export function ProductPurchasePanel({ product, gallery, introduction, sizeGuide
             <button className={quantityGuidance ? styles.mobileSuppressedAction : undefined} type="button" disabled={addDisabled} aria-busy={adding} onClick={() => void addToCart()}>{addLabel}</button>
             {quantityGuidance ? <a className={styles.mobileQuantityRepair} href="#product-quantity">{quantityGuidance}</a> : null}
           </div>
-          {addedSuccessfully ? <Link className={styles.mobileCartLink} href="/cart">Added · View bag</Link> : null}
+          {addedSuccessfully ? <Link className={styles.mobileCartLink} href="/cart">Added · View cart</Link> : null}
           {message && !addedSuccessfully ? (
             <a className={styles.mobileFailure} href="#choose-variant">Couldn't add · Check the selection and quantity</a>
           ) : null}

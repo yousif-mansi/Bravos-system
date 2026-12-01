@@ -20,15 +20,15 @@ test("public quantity caps at one branch's stock and anonymous return lookup sta
   const panel = page.locator(".purchase-panel");
   await expect(panel.getByLabel("Quantity")).toHaveAttribute("max", "3");
   await panel.getByLabel("Quantity").fill("4");
-  await expect(panel.getByRole("button", { name: "Add to bag" })).toBeDisabled();
+  await expect(panel.getByRole("button", { name: "Add to cart" })).toBeDisabled();
   const excessiveQuote = await publicApi(page, "POST", "/api/public/checkout/quote", {
     deliveryAreaId: fixture.areaId, lines: [{ variantId, quantity: 4 }],
   });
   expect(excessiveQuote.status).toBe(409);
   expect(excessiveQuote.body.error.code).toBe("INSUFFICIENT_STOCK");
   await panel.getByLabel("Quantity").fill("3");
-  await panel.getByRole("button", { name: "Add to bag" }).click();
-  await expect(panel.getByRole("status")).toContainText("Added to your bag.");
+  await panel.getByRole("button", { name: "Add to cart" }).click();
+  await expect(panel.getByRole("status")).toContainText("Added to your cart.");
   await page.goto(`${STORE}/cart`);
   await expect(page.locator(".cart-line output")).toHaveText("3");
   await expect(page.getByRole("button", { name: "Increase quantity" })).toBeDisabled();
@@ -172,8 +172,8 @@ test("hiding a sparse variant pair refreshes it unavailable in the cart while PO
   await colors.getByRole("radio", { name: hidden.color.nameAr }).check();
   await expect(sizes.getByRole("radio")).toHaveValue(hidden.id);
   await expect(panel.locator(`input[value="${visible.id}"]`)).toHaveCount(0);
-  await panel.getByRole("button", { name: "Add to bag" }).click();
-  await expect(panel.getByRole("status")).toContainText("Added to your bag.");
+  await panel.getByRole("button", { name: "Add to cart" }).click();
+  await expect(panel.getByRole("status")).toContainText("Added to your cart.");
   const edited = await staffApi(page, "PATCH", `/api/internal/catalog/products/${product.body.id}`, {
     ...product.write,
     variants: product.write.variants.map((variant, index) => ({ ...variant, onlineVisible: index !== 0 })),
@@ -195,7 +195,7 @@ test("hiding a sparse variant pair refreshes it unavailable in the cart while PO
   await expect(sizeChoice).toBeChecked();
   await expect(sizeChoice).toHaveValue(visible.id);
   await expect(panel.locator(`input[value="${hidden.id}"]`)).toHaveCount(0);
-  const add = panel.getByRole("button", { name: "Add to bag" });
+  const add = panel.getByRole("button", { name: "Add to cart" });
   await expect(add).toHaveCount(1);
   await expect(add).toBeVisible();
   await expect(add).toBeEnabled();
@@ -267,8 +267,8 @@ async function receive(page: Page, branchId: string, variantId: string, quantity
 
 async function addProduct(page: Page, productId: string) {
   await page.goto(`${STORE}/products/${productId}`);
-  await page.locator(".purchase-panel").getByRole("button", { name: "Add to bag" }).click();
-  await expect(page.locator(".purchase-panel").getByRole("status")).toContainText("Added to your bag.");
+  await page.locator(".purchase-panel").getByRole("button", { name: "Add to cart" }).click();
+  await expect(page.locator(".purchase-panel").getByRole("status")).toContainText("Added to your cart.");
 }
 
 const CUSTOMER = {

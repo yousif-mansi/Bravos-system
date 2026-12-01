@@ -84,7 +84,7 @@ test("storefront route presentation remains reachable across supported widths an
     await route.continue();
   });
   await page.goto(routes[2].url);
-  await page.getByRole("button", { name: "Add to bag" }).first().click();
+  await page.getByRole("button", { name: "Add to cart" }).first().click();
   await expect(page.getByRole("status")).toContainText("Added");
 
   for (const width of [320, 390, 768, 1024, 1440]) {
@@ -179,7 +179,7 @@ test("storefront route presentation remains reachable across supported widths an
         const checkout = page.getByRole("form", { name: "Checkout" });
         await checkout.getByLabel("Detailed address").fill(address);
         await expect(checkout.getByLabel("Detailed address")).toHaveValue(address);
-        for (const recoveryLink of await page.getByRole("link", { name: "Edit bag" }).all()) {
+        for (const recoveryLink of await page.getByRole("link", { name: "Edit cart" }).all()) {
           if (await recoveryLink.isVisible()) await expectTargetSize(recoveryLink);
         }
       }
@@ -224,7 +224,7 @@ test("storefront route presentation remains reachable across supported widths an
   await page.goto(routes[2].url);
   await page.evaluate(() => { document.documentElement.style.zoom = "2"; });
   const zoom = await page.evaluate(() => {
-    const bar = document.querySelector("[aria-label='Add product to bag']");
+    const bar = document.querySelector("[aria-label='Add product to cart']");
     const box = bar?.getBoundingClientRect();
     return {
       scrollWidth: document.documentElement.scrollWidth,
@@ -265,7 +265,7 @@ test("storefront route presentation remains reachable across supported widths an
   await recordContrast(page.getByRole("heading", { name: "Shop by category" }), "arrival-display", "text");
   await recordContrast(page.getByText("Your order starts as a request. Items are not reserved until confirmation. We confirm availability with you on WhatsApp."), "arrival-introduction", "text");
   await recordContrast(page.locator("section[data-paused] p").first(), "ticker-text", "text");
-  await recordContrast(page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: /Bag/ }), "header-link", "text");
+  await recordContrast(page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: /Cart/ }), "header-link", "text");
   await recordContrast(page.locator(".cart-count").first(), "header-cart-count", "text");
   const sortControl = page.getByRole("combobox", { name: "Sort" });
   await expect(sortControl).toBeEnabled();
@@ -302,7 +302,7 @@ test("storefront route presentation remains reachable across supported widths an
   await expect(unavailableVariant).toBeEnabled();
   await recordContrast(unavailableVariant.locator("xpath=ancestor::label[1]"), "shared-stock-variant", "text");
   await page.locator("#product-quantity").fill("4");
-  const unavailableAdd = page.locator(".purchase-panel").getByRole("button", { name: "Add to bag", exact: true });
+  const unavailableAdd = page.locator(".purchase-panel").getByRole("button", { name: "Add to cart", exact: true });
   await expect(unavailableAdd).toBeDisabled();
   await recordContrast(unavailableAdd, "disabled-purchase", "text");
   await page.locator("#product-quantity").fill("1");
@@ -331,10 +331,10 @@ test("storefront route presentation remains reachable across supported widths an
   await page.getByRole("region", { name: "Products" }).locator("a.product-card").filter({ hasText: productName }).click();
   await expect(page.getByRole("heading", { name: productName })).toBeVisible();
   await expect(page.getByRole("group", { name: "Color" }).getByRole("radio", { name: new RegExp(colorName) })).toBeChecked();
-  await page.getByRole("button", { name: "Add to bag" }).last().click();
+  await page.getByRole("button", { name: "Add to cart" }).last().click();
   await expect(page.getByRole("status")).toContainText("Added");
   await expect.poll(() => cartEvents.length).toBe(2);
-  await page.getByRole("link", { name: "Added · View bag" }).click();
+  await page.getByRole("link", { name: "Added · View cart" }).click();
   await expect(page.locator(".cart-line output")).toHaveText("2");
   await page.getByRole("link", { name: "Checkout" }).click();
   const checkout = page.getByRole("form", { name: "Checkout" });

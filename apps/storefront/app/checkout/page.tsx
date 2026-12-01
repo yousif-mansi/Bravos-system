@@ -110,7 +110,7 @@ export default function CheckoutPage() {
     if (!quote || quoteKey === currentInputKey) return;
     setQuote(null);
     setQuoteKey("");
-    showMessage("The bag, delivery area, or coupon changed. Review the current price again.", "status");
+    showMessage("The cart, delivery area, or coupon changed. Review the current price again.", "status");
   }, [currentInputKey, quote, quoteKey]);
 
   useEffect(() => {
@@ -263,7 +263,7 @@ export default function CheckoutPage() {
         if (requestedInputKey !== currentInputKeyRef.current) {
           setQuote(null);
           setQuoteKey("");
-          showMessage("The bag changed while waiting to send. Review the current price before starting a new order request.", "status");
+          showMessage("The cart changed while waiting to send. Review the current price before starting a new order request.", "status");
           return;
         }
         try {
@@ -326,7 +326,7 @@ export default function CheckoutPage() {
       }
       if (!isDefiniteRejection(response.status, code)) {
         setUnresolved(true);
-        showMessage("We could not tell the result of this send. Your bag and the same request identity are kept. You can check this same attempt without placing another order request.", "error");
+        showMessage("We could not tell the result of this send. Your cart and the same request identity are kept. You can check this same attempt without placing another order request.", "error");
         return;
       }
       removePendingAttempt(request.operationId);
@@ -342,7 +342,7 @@ export default function CheckoutPage() {
       }
     } catch {
       setUnresolved(true);
-      showMessage("We could not tell the result of this send. Your bag and the request identity are kept. The same request is checked again when you reload this page or open it in another window.", "error");
+      showMessage("We could not tell the result of this send. Your cart and the request identity are kept. The same request is checked again when you reload this page or open it in another window.", "error");
     } finally {
       setSubmitting(false);
     }
@@ -408,14 +408,14 @@ export default function CheckoutPage() {
           <p className="eyebrow">The store is open for browsing</p>
           <h1>Ordering on the store is not available right now</h1>
           <p>{orderingState === "disabled"
-            ? "Delivery requests are not being accepted yet. You can browse products and keep what you added to the bag until ordering opens."
-            : "Ordering availability could not be checked right now. Your bag and any earlier send attempt are kept. Try again shortly."}</p>
+            ? "Delivery requests are not being accepted yet. You can browse products and keep what you added to the cart until ordering opens."
+            : "Ordering availability could not be checked right now. Your cart and any earlier send attempt are kept. Try again shortly."}</p>
           {hasPendingAttempt ? <p role="status">An earlier send attempt still has an unknown result. The same request is being checked. It may already have been received before ordering closed.</p> : null}
           {message && hasPendingAttempt ? <p role={messageKind === "error" ? "alert" : "status"}>{message}</p> : null}
           {hasPendingAttempt && !storageBlocked ? <button type="button" className="secondary-action" disabled={submitting} onClick={() => void recoverStoredAttempt()}>{submitting ? "Checking this same request…" : "Check the same request"}</button> : null}
           <div className="checkout-actions">
             <Link className="button-link" href="/">Back to the store</Link>
-            <Link href="/cart">View bag</Link>
+            <Link href="/cart">View cart</Link>
           </div>
         </div>
       </main>
@@ -426,8 +426,8 @@ export default function CheckoutPage() {
     return (
       <main id="main-content" lang="en" dir="ltr" className={`checkout-page ${styles.page}`}>
         <div className="empty-state">
-          <h1>Your bag is empty</h1>
-          <p>Add products to the bag before checkout.</p>
+          <h1>Your cart is empty</h1>
+          <p>Add products to the cart before checkout.</p>
           <Link className="button-link" href="/">Browse products</Link>
         </div>
       </main>
@@ -440,9 +440,9 @@ export default function CheckoutPage() {
   return (
     <main id="main-content" lang="en" dir="ltr" className={`checkout-page ${styles.page}`}>
       {intro}
-      {!cartValid ? <div className={styles.repairNotice} role="alert"><strong>Update the bag before checkout</strong><p>Some choices or quantities are unavailable. Return to the bag to reduce a quantity or remove the unavailable choice.</p><Link className={styles.editCartLink} href="/cart">Edit bag</Link></div> : null}
-      {stockRepair && message ? <div className={`checkout-message error-message ${styles.repairNotice}`} role="alert"><strong>{message}</strong><p>These bag choices cannot all be supplied together. Return to the bag to refresh availability and reduce quantities or remove a choice, then review the price again.</p><Link className={styles.editCartLink} href="/cart">Edit bag</Link></div> : null}
-      {areasMissing ? <div className={styles.repairNotice} role="alert"><strong>No delivery areas are available right now</strong><p>The price cannot be reviewed and an order request cannot be placed until a delivery area is available. Your bag is unchanged.</p><Link className={styles.editCartLink} href="/cart">Back to bag</Link></div> : null}
+      {!cartValid ? <div className={styles.repairNotice} role="alert"><strong>Update the cart before checkout</strong><p>Some choices or quantities are unavailable. Return to the cart to reduce a quantity or remove the unavailable choice.</p><Link className={styles.editCartLink} href="/cart">Edit cart</Link></div> : null}
+      {stockRepair && message ? <div className={`checkout-message error-message ${styles.repairNotice}`} role="alert"><strong>{message}</strong><p>These cart choices cannot all be supplied together. Return to the cart to refresh availability and reduce quantities or remove a choice, then review the price again.</p><Link className={styles.editCartLink} href="/cart">Edit cart</Link></div> : null}
+      {areasMissing ? <div className={styles.repairNotice} role="alert"><strong>No delivery areas are available right now</strong><p>The price cannot be reviewed and an order request cannot be placed until a delivery area is available. Your cart is unchanged.</p><Link className={styles.editCartLink} href="/cart">Back to cart</Link></div> : null}
       <div className={`checkout-layout ${styles.layout}`}>
         <form className={`checkout-form ${styles.form}`} aria-label="Checkout" onSubmit={(event) => void submit(event)} onInvalidCapture={markInvalidField} onChange={clearCorrectedField}>
           <div className={styles.mobileContext} aria-label="Preliminary order summary">
@@ -453,7 +453,7 @@ export default function CheckoutPage() {
                 <strong>{formatEgp(cart.items.reduce((sum, item) => sum + item.unitPricePiasters * item.quantity, 0))}</strong>
               </p>
             </div>
-            <Link className={styles.editCartLink} href="/cart">Edit bag</Link>
+            <Link className={styles.editCartLink} href="/cart">Edit cart</Link>
           </div>
           <fieldset disabled={!cartValid || areasMissing || submitting || storageBlocked || unresolved}>
             <legend>Your details</legend>
@@ -525,14 +525,14 @@ export default function CheckoutPage() {
           </div>
         </form>
         <aside className={`checkout-cart ${styles.summary}`} aria-label="Your items">
-          <div className="checkout-cart-heading"><h2>Your items</h2><Link className={styles.editCartLink} href="/cart">Edit bag</Link></div>
+          <div className="checkout-cart-heading"><h2>Your items</h2><Link className={styles.editCartLink} href="/cart">Edit cart</Link></div>
           {cart.items.map((item) => {
             const reviewed = quoteKey === currentInputKey ? quote?.lines.find((line) => line.variantId === item.variantId) : undefined;
             return (
             <article key={item.variantId}>
               <div><strong>{reviewed?.productNameAr ?? item.productNameAr}</strong><small>{reviewed?.sizeNameAr ?? item.sizeNameAr} · {reviewed?.colorNameAr ?? item.colorNameAr}</small></div>
               <span>{reviewed?.quantity ?? item.quantity} × {formatEgp(reviewed?.listedUnitPricePiasters ?? item.unitPricePiasters)}</span>
-              {!item.orderable || item.quantity > lineQuantityCap(cart.items, item.variantId) ? <p className="stock-warning">This quantity needs a change in the bag.</p> : null}
+              {!item.orderable || item.quantity > lineQuantityCap(cart.items, item.variantId) ? <p className="stock-warning">This quantity needs a change in the cart.</p> : null}
             </article>
           );})}
           <p><span>{quote && quoteKey === currentInputKey ? "Merchandise total before discount" : "Preliminary merchandise total"}</span><strong>{formatEgp(quote && quoteKey === currentInputKey ? quote.merchandiseOriginalPiasters : cart.items.reduce((sum, item) => sum + item.unitPricePiasters * item.quantity, 0))}</strong></p>

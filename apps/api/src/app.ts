@@ -846,6 +846,15 @@ async function registerRoutes(
     });
   });
 
+  app.post("/api/internal/restore/sales-reset", { bodyLimit: 4096 }, async (request, reply) => {
+    reply.header("cache-control", "no-store");
+    return handle(reply, async () => {
+      const result = await restore.createSalesResetPreview(await verifiedAuth(identity, request), request.body);
+      reply.status(result.created ? 201 : 200);
+      return result.value;
+    });
+  });
+
   app.get("/api/internal/restore/previews/:previewId/pre-restore-backup", async (request, reply) => {
     const params = request.params as { previewId: string };
     reply.header("cache-control", "no-store");

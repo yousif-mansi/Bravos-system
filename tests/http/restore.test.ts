@@ -309,6 +309,109 @@ test("stages, pauses and activates twice, keeps a paid old-generation sale for o
   expect(submitted, JSON.stringify(submitted.body)).toMatchObject({ status: 201, body: { reference: "BRV-000051", status: "pending" } });
 }, 240_000);
 
+test("owner previews and confirms one sales and orders reset with batch stock reconciliation", async () => {
+  let owner = await signIn("owner", "owner-pass-1");
+  await api(owner, "POST", "/api/internal/active-branch", { branchId });
+  const cashierCreated = await api(owner, "POST", "/api/internal/staff", {
+    loginName: "reset.cashier", displayName: "كاشير التصفير", password: "reset-cashier-password",
+    grants: [{ branchId, cashier: true, orderRepresentative: false }],
+  });
+  expect(cashierCreated.status).toBe(201);
+  const cashier = await signIn("reset.cashier", "reset-cashier-password");
+  const resetPath = "/api/internal/restore/sales-reset";
+  const command = { operationId: crypto.randomUUID(), preRestoreBackupPassword: CHECKPOINT_PASSWORD };
+  expect((await api(cashier, "POST", resetPath, command)).status).toBe(403);
+
+  const variantId = await seedVariant(owner);
+  expect((await receive(owner, variantId, 8)).status).toBe(201);
+  const sale = await api(owner, "POST", "/api/internal/sales", {
+    saleId: crypto.randomUUID(), operationId: crypto.randomUUID(), physicallyCompleted: true,
+    occurredAt: new Date().toISOString(), employeeDiscountPiasters: 0,
+    customerName: "عميل اختبار التصفير", customerPhone: "01012345678",
+    lines: [{ variantId, quantity: 2 }],
+  });
+  expect(sale.status, JSON.stringify(sale.body)).toBe(201);
+  const sources = await api(owner, "GET", `/api/internal/returns/sources?reference=${sale.body.reference}`);
+  expect(sources.status).toBe(200);
+  const returnBranch = (await built.pool.query("SELECT id FROM branch WHERE code = 'fayoum'")).rows[0]!.id;
+  const returned = await api(owner, "POST", "/api/internal/returns", {
+    returnId: crypto.randomUUID(), operationId: crypto.randomUUID(), sourceSaleId: sale.body.id,
+    handlingBranchId: returnBranch, authorizedRefundPiasters: 25000,
+    lines: [{ sourceSaleLineId: sources.body[0].lines[0].saleLineId, quantity: 1, sellableQuantity: 1 }],
+  });
+  expect(returned.status, JSON.stringify(returned.body)).toBe(201);
+  const posted = await api(owner, "POST", `/api/internal/returns/${returned.body.id}/post`, {
+    receivedAndInspected: true, expectedRevision: returned.body.revision,
+  });
+  expect(posted.status, JSON.stringify(posted.body)).toBe(201);
+
+  const area = await api(owner, "POST", "/api/internal/delivery-areas", { nameAr: "منطقة التصفير", feePiasters: 1000, active: true });
+  expect(area.status).toBe(201);
+  const selection = { deliveryAreaId: area.body.id, lines: [{ variantId, quantity: 2 }] };
+  const quote = await publicApi("POST", "/api/public/checkout/quote", selection);
+  expect(quote.status, JSON.stringify(quote.body)).toBe(200);
+  const order = await publicApi("POST", "/api/public/checkout/orders", {
+    ...selection, quoteId: quote.body.quoteId, operationId: crypto.randomUUID(),
+    customerName: "عميل أونلاين للاختبار", primaryPhone: "01011111111", detailedAddress: "عنوان تجريبي واضح",
+  });
+  expect(order.status, JSON.stringify(order.body)).toBe(201);
+  const orderPath = `/api/internal/online-orders/${order.body.orderId}`;
+  const review = await api(owner, "POST", `${orderPath}/agreement-quotes`, {
+    expectedRevision: 1, lines: selection.lines,
+  });
+  expect(review.status, JSON.stringify(review.body)).toBe(201);
+  const agreed = await api(owner, "POST", `${orderPath}/agreed-revisions`, {
+    operationId: crypto.randomUUID(), expectedRevision: 1, quoteId: review.body.quoteId,
+    reviewDigest: review.body.reviewDigest, customerAgreed: true,
+  });
+  expect(agreed.status, JSON.stringify(agreed.body)).toBe(201);
+  const confirmed = await api(owner, "POST", `${orderPath}/confirm`, {
+    operationId: crypto.randomUUID(), expectedRevision: agreed.body.revision,
+    agreedRevision: agreed.body.agreedRevision.version, itemsLocatedAndSetAside: true, fulfillmentBranchId: branchId,
+  });
+  expect(confirmed.status, JSON.stringify(confirmed.body)).toBe(201);
+
+  const current = async () => (await built.pool.query(
+    `SELECT (SELECT count(*)::int FROM sales_sale) AS sales,
+            (SELECT count(*)::int FROM online_order) AS orders,
+            (SELECT count(*)::int FROM returns_return) AS returns,
+            (SELECT count(*)::int FROM customer) AS customers,
+            (SELECT count(*)::int FROM receiving_receipt) AS receipts,
+            (SELECT count(*)::int FROM delivery_area) AS areas,
+            (SELECT COALESCE(sum(remaining_quantity),0)::int
+               FROM inventory_batch_balance WHERE branch_id = $1) AS quantity,
+            (SELECT COALESCE(sum(remaining_quantity),0)::int
+               FROM inventory_batch_balance WHERE branch_id = $2) AS returned_stock`, [branchId, returnBranch],
+  )).rows[0];
+  const before = { sales: 1, orders: 1, returns: 1, customers: 1, receipts: 1, areas: 1, quantity: 4, returned_stock: 1 };
+  expect(await current()).toEqual(before);
+  const preview = await api(owner, "POST", resetPath, command);
+  expect(preview, JSON.stringify(preview.body)).toMatchObject({
+    status: 201, body: { resetSalesAndOrders: true, status: "paused", previewFingerprint: null },
+  });
+  expect(await current()).toEqual(before);
+  expect((await api(owner, "POST", resetPath, command)).body.id).toBe(preview.body.id);
+  const activationPath = `/api/internal/restore/previews/${preview.body.id}/activate`;
+  const blocked = await api(owner, "POST", activationPath, { operationId: crypto.randomUUID(), previewFingerprint: "0".repeat(64) });
+  expect(blocked.status).toBe(409);
+  const ready = await acknowledgeCheckpoint(owner, preview.body.id);
+  expect(ready, JSON.stringify(ready.body)).toMatchObject({ status: 200, body: { status: "ready" } });
+  expect(await current()).toEqual(before);
+  const activated = await api(owner, "POST", activationPath, { operationId: crypto.randomUUID(), previewFingerprint: ready.body.previewFingerprint });
+  expect(activated, JSON.stringify(activated.body)).toMatchObject({ status: 201, body: { status: "activated" } });
+  expect(await current()).toEqual({ ...before, sales: 0, orders: 0, returns: 0, quantity: 8, returned_stock: 0 });
+
+  owner = await signIn("owner", "owner-pass-1");
+  expect((await api(owner, "POST", "/api/internal/active-branch", { branchId })).status).toBe(200);
+  const postReset = await api(owner, "POST", "/api/internal/sales", {
+    saleId: crypto.randomUUID(), operationId: crypto.randomUUID(), physicallyCompleted: true,
+    occurredAt: new Date().toISOString(), employeeDiscountPiasters: 0,
+    lines: [{ variantId, quantity: 1 }],
+  });
+  expect(postReset, JSON.stringify(postReset.body)).toMatchObject({ status: 201, body: { reference: "POS-000002" } });
+  expect((await current())?.quantity).toBe(7);
+});
+
 test("wrong passwords, damaged files, invalid links, unsupported schemas and unauthorized callers leave the valid database unchanged", async () => {
   const manager = await signIn("owner", "owner-pass-1");
   await api(manager, "POST", "/api/internal/active-branch", { branchId });

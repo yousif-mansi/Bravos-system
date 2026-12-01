@@ -165,11 +165,11 @@ test("cart keeps variant details and edited quantities through reload and a late
   await expect(lines.first().locator("output")).toHaveText("2");
   await expect(lines.nth(1)).toContainText("رملي للسلة");
   await expect(lines.nth(1)).toContainText(`Selection total${money(30_000)}`);
-  const summary = page.getByRole("complementary", { name: "Bag summary" });
+  const summary = page.getByRole("complementary", { name: "Cart summary" });
   await expect(summary).toContainText("Items3");
   await expect(summary).toContainText(`Estimated total${money(80_000)}`);
   await expect(summary).toContainText("Before discounts and delivery. Review the final total at checkout.");
-  await expect(summary).toContainText("Items in your bag are not reserved.");
+  await expect(summary).toContainText("Items in your cart are not reserved.");
   const checkoutLink = page.getByRole("link", { name: "Checkout" });
   await expect(checkoutLink).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("cart-phone-390.png"), fullPage: true });
@@ -271,7 +271,7 @@ test("cart preserves every saved selection through a slow failed availability re
     await page.goto("http://127.0.0.1:3001/cart");
     await expect.poll(() => interceptedReads).toBe(1);
     const lines = page.locator(".cart-line");
-    const summary = page.getByRole("complementary", { name: "Bag summary" });
+    const summary = page.getByRole("complementary", { name: "Cart summary" });
     await expect(page.locator(".cart-status")).toHaveText("Checking product details and prices…");
     const pendingRefresh = summary.getByRole("button", { name: "Updating products…" });
     await expect(pendingRefresh).toBeDisabled();
@@ -436,12 +436,12 @@ async function receiveCartStock(page: Page, lines: Array<{ variantId: string; qu
 
 async function addProductToCart(page: Page, productId: string, quantity: number) {
   await page.goto(`http://127.0.0.1:3001/products/${productId}`);
-  await expect(page.getByRole("button", { name: "Preview bag", exact: true })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Preview cart", exact: true })).toBeEnabled();
   const panel = page.locator(".purchase-panel");
   await panel.getByLabel("Quantity").fill(String(quantity));
   await expect(panel.getByLabel("Quantity")).toHaveValue(String(quantity));
-  await page.getByRole("button", { name: "Add to bag", exact: true }).click();
-  await expect(panel.getByRole("status")).toContainText("Added to your bag.");
+  await page.getByRole("button", { name: "Add to cart", exact: true }).click();
+  await expect(panel.getByRole("status")).toContainText("Added to your cart.");
 }
 
 async function savedCartItems(page: Page) {

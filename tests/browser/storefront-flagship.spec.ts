@@ -428,7 +428,7 @@ test("category rows progressively reach every product, retry failed reads, and p
   await expect.poll(() => cards.count()).toBeGreaterThan(0);
   const afterRetry = await cards.count();
   expect(afterRetry).toBeLessThan(9);
-  await expect(row.getByRole("button", { name: /Add to bag|Quick add/i })).toHaveCount(0);
+  await expect(row.getByRole("button", { name: /Add to cart|Quick add/i })).toHaveCount(0);
   await expect(row.locator("input, select")).toHaveCount(0);
   let mounted = afterRetry;
   const next = row.getByRole("button", { name: /^Next/ });
@@ -509,7 +509,7 @@ test("category rows progressively reach every product, retry failed reads, and p
   }
 });
 
-test("bag preview reads the real cart and returns to the bag without quoting", async ({ page }) => {
+test("cart preview reads the real cart and returns to the cart without quoting", async ({ page }) => {
   test.setTimeout(240_000);
   const checkoutCalls: string[] = [];
   page.on("request", (request) => {
@@ -519,20 +519,20 @@ test("bag preview reads the real cart and returns to the bag without quoting", a
   const product = await seedBagProduct(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${STORE}/products/${product.id}`);
-  const bag = page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: /^Bag/ });
-  await expect(bag).toHaveAttribute("href", "/cart");
-  const preview = page.getByRole("button", { name: "Preview bag" });
+  const cart = page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: /^Cart/ });
+  await expect(cart).toHaveAttribute("href", "/cart");
+  const preview = page.getByRole("button", { name: "Preview cart" });
   await expect(preview).toBeEnabled();
   await preview.click();
-  const dialog = page.getByRole("dialog", { name: "Your bag" });
+  const dialog = page.getByRole("dialog", { name: "Your cart" });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Close bag preview" })).toBeFocused();
-  await expect(dialog.getByText("Your bag is empty")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Close cart preview" })).toBeFocused();
+  await expect(dialog.getByText("Your cart is empty")).toBeVisible();
   await expect.poll(() => dialog.evaluate((element) => {
     const style = getComputedStyle(element);
     return { name: style.animationName, duration: style.animationDuration };
   })).toEqual({ name: "none", duration: "0s" });
-  await dialog.getByRole("button", { name: "Close bag preview" }).click();
+  await dialog.getByRole("button", { name: "Close cart preview" }).click();
   await expect(dialog).toBeHidden();
   await expect(preview).toBeFocused();
 
@@ -540,10 +540,10 @@ test("bag preview reads the real cart and returns to the bag without quoting", a
   const quantity = panel.getByLabel("Quantity");
   await expect(quantity).toBeVisible();
   await expect(quantity).toBeEnabled();
-  const add = panel.getByRole("button", { name: "Add to bag", exact: true });
+  const add = panel.getByRole("button", { name: "Add to cart", exact: true });
   await expect(add).toBeEnabled();
   await add.click();
-  await expect(panel.getByRole("status")).toContainText("Added to your bag.");
+  await expect(panel.getByRole("status")).toContainText("Added to your cart.");
   const scrollY = await page.evaluate(() => {
     const limit = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
     window.scrollTo({ top: Math.min(640, limit), left: 0, behavior: "instant" });
@@ -566,7 +566,7 @@ test("bag preview reads the real cart and returns to the bag without quoting", a
   await expect(dialog.locator("dd")).toHaveText(estimated);
   await expect(dialog.locator("input, textarea, select")).toHaveCount(0);
   await expect(dialog.getByRole("button", { name: /Place order|Review price|Pay|Confirm order/ })).toHaveCount(0);
-  const review = dialog.getByRole("link", { name: "Review bag & checkout" });
+  const review = dialog.getByRole("link", { name: "Review cart & checkout" });
   await expect(review).toHaveAttribute("href", "/cart");
   for (let step = 0; step < 6; step += 1) {
     await page.keyboard.press(step === 5 ? "Shift+Tab" : "Tab");
@@ -593,9 +593,9 @@ test("bag preview reads the real cart and returns to the bag without quoting", a
   await expect(dialog).toBeVisible();
   await review.click();
   await expect(page).toHaveURL(`${STORE}/cart`);
-  await expect(page.getByRole("heading", { name: "Bag", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Cart", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: product.name, exact: true })).toBeVisible();
-  await expect(bag).toHaveAttribute("href", "/cart");
+  await expect(cart).toHaveAttribute("href", "/cart");
   expect(checkoutCalls).toEqual([]);
 });
 
@@ -1081,7 +1081,7 @@ async function seedBagProduct(page: Page) {
     fileName: "bag-preview.png", contentType: "image/png", base64: PNG_BASE64,
   });
   expect(uploaded.status).toBe(201);
-  const name = `Flagship bag ${suffix}`;
+  const name = `Flagship cart ${suffix}`;
   const product = await createProduct(page, category.body.id, size.body.id, color.body.id, {
     code: `FLAG-BAG-${suffix}`, name, price: 32550, publication: "available", imageRefs: [uploaded.body.ref as string],
     description: `وصف طويل للتمرير ${"قماش ".repeat(396)}`.trim(),

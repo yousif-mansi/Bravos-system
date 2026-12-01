@@ -5,6 +5,25 @@ import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 const BASE_URL = "http://127.0.0.1:5174";
 const ARCHIVE_TYPE = "application/vnd.bravos.backup";
 
+test("owner can review and cancel the sales reset before it changes data", async ({ page }) => {
+  await signIn(page, "owner", "e2e-owner-pass");
+  await page.goto(`${BASE_URL}/restore`);
+  await page.getByRole("button", { name: "تصفير المبيعات والطلبات", exact: true }).click();
+  const form = page.getByRole("form", { name: "معاينة تصفير المبيعات والطلبات" });
+  const password = "Sales reset UI checkpoint 27";
+  await form.getByLabel("كلمة حماية نسخة البيانات الحالية", { exact: true }).fill(password);
+  await form.getByLabel("تأكيد كلمة حماية نسخة البيانات الحالية").fill(password);
+  await form.getByRole("button", { name: "إنشاء معاينة التصفير" }).click();
+
+  const preview = page.getByRole("region", { name: "تفاصيل معاينة الاستعادة" });
+  await expect(preview.getByRole("heading", { name: "معاينة تصفير المبيعات والطلبات" })).toBeVisible();
+  await expect(preview.getByRole("button", { name: "تحقق ونزّل نسخة البيانات الحالية" })).toBeVisible();
+  await expect(preview.getByRole("button", { name: "تأكيد تصفير المبيعات والطلبات" })).toHaveCount(0);
+  await preview.getByRole("button", { name: "إلغاء المعاينة واستئناف العمل" }).click();
+  await expect(preview.getByText("الحالة: ملغاة")).toBeVisible();
+  expect((await staffApi(page, "GET", "/api/internal/restore/state")).body.pause).toBeNull();
+});
+
 test("a paid offline sale crosses restore generations through durable custody and manager recovery exactly once", async ({
   browser,
 }) => {

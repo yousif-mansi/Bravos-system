@@ -49,8 +49,8 @@ test("product commerce keeps one variant and add state across the mobile bar and
   await page.goto(`http://127.0.0.1:3001/products/${product.body.id}`);
   const main = page.getByRole("main");
   const panel = main.locator(".purchase-panel");
-  const bar = main.getByLabel("Add product to bag", { exact: true });
-  const barAdd = bar.getByRole("button", { name: "Add to bag" });
+  const bar = main.getByLabel("Add product to cart", { exact: true });
+  const barAdd = bar.getByRole("button", { name: "Add to cart" });
   const selectedPrice = panel.getByText("Selected price").locator("..");
   await expect(bar).toBeInViewport();
   await expect.poll(() => normalizedText(selectedPrice)).toContain("EGP 250");
@@ -88,8 +88,8 @@ test("product commerce keeps one variant and add state across the mobile bar and
 
   const quantity = panel.getByLabel("Quantity");
   await quantity.fill("2");
-  await expect(panel.getByRole("button", { name: "Add to bag" })).toBeVisible();
-  await expect(panel.getByRole("button", { name: "Add to bag" })).toBeDisabled();
+  await expect(panel.getByRole("button", { name: "Add to cart" })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Add to cart" })).toBeDisabled();
   await expect(bar.locator("button")).toBeDisabled();
   await expect(quantity).toHaveAttribute("aria-invalid", "true");
   await expect(quantity).toHaveAttribute("aria-describedby", "product-availability product-quantity-guidance");
@@ -112,16 +112,16 @@ test("product commerce keeps one variant and add state across the mobile bar and
   await repair.click();
   await expect(quantity).toBeInViewport();
   await quantity.fill("0");
-  await expect(panel.getByRole("button", { name: "Add to bag" })).toBeDisabled();
+  await expect(panel.getByRole("button", { name: "Add to cart" })).toBeDisabled();
   await expect(bar.locator("button")).toBeDisabled();
   await expect(panel.locator("#product-quantity-guidance")).toHaveText("Enter a whole number from 1.");
   await page.getByRole("heading", { name: product.body.nameAr }).click();
   await expect(bar.getByRole("link", { name: "Enter a whole number from 1." })).toBeVisible();
   await quantity.fill("1.5");
-  await expect(panel.getByRole("button", { name: "Add to bag" })).toBeDisabled();
+  await expect(panel.getByRole("button", { name: "Add to cart" })).toBeDisabled();
   await expect(panel.locator("#product-quantity-guidance")).toHaveText("Enter a whole number from 1.");
   await quantity.fill("1");
-  await expect(panel.getByRole("button", { name: "Add to bag" })).toBeEnabled();
+  await expect(panel.getByRole("button", { name: "Add to cart" })).toBeEnabled();
   await expect(panel.locator("#product-quantity-guidance")).toHaveCount(0);
   await expect(quantity).not.toHaveAttribute("aria-invalid");
   await expect(quantity).toHaveAttribute("aria-describedby", "product-availability");
@@ -129,11 +129,11 @@ test("product commerce keeps one variant and add state across the mobile bar and
   await expect(bar).toBeInViewport();
   await expect(barAdd).toBeEnabled();
   await barAdd.click();
-  await expect(panel.getByRole("status")).toContainText("Added to your bag.");
-  await expect(bar.getByRole("link", { name: "Added · View bag" })).toBeVisible();
-  await expect(bar.getByRole("button", { name: "Available quantity is in your bag" })).toBeDisabled();
-  await expect(panel.locator("#product-availability")).toContainText("You added the available quantity of this selection to your bag.");
-  await expect(panel.locator("#product-availability")).toContainText("In your bag: 1.");
+  await expect(panel.getByRole("status")).toContainText("Added to your cart.");
+  await expect(bar.getByRole("link", { name: "Added · View cart" })).toBeVisible();
+  await expect(bar.getByRole("button", { name: "Available quantity is in your cart" })).toBeDisabled();
+  await expect(panel.locator("#product-availability")).toContainText("You added the available quantity of this selection to your cart.");
+  await expect(panel.locator("#product-availability")).toContainText("In your cart: 1.");
   await expect(panel.locator("#product-quantity-guidance")).toHaveCount(0);
   await expect(bar.getByRole("link", { name: "Reduce the quantity to 1." })).toHaveCount(0);
   await expect.poll(() => cartEvents.length).toBe(1);

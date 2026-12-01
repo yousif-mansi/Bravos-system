@@ -39,7 +39,7 @@ require_env() {
   [[ "$BETTER_AUTH_URL" == https://* && "$BRAVOS_PUBLIC_ORIGIN" == https://* ]] || { echo "Both application origins must use HTTPS." >&2; exit 1; }
   [[ "${BRAVOS_OWNER_RECOVERY_ADAPTER:-}" == "operator-file" ]] || { echo "Set BRAVOS_OWNER_RECOVERY_ADAPTER=operator-file." >&2; exit 1; }
   [[ "${BRAVOS_LOOPBACK_REHEARSAL:-false}" != "true" && "${BRAVOS_SECURE_COOKIES:-true}" != "false" ]] || { echo "Loopback rehearsal and insecure cookies are forbidden on the VPS." >&2; exit 1; }
-  [[ "${BRAVOS_PUBLIC_ORDERING_ENABLED:-false}" == "false" || "${BRAVOS_PUBLIC_ORDERING_ENABLED:-false}" == "true" ]] || { echo "Use true or false for BRAVOS_PUBLIC_ORDERING_ENABLED." >&2; exit 1; }
+  [[ "${BRAVOS_PUBLIC_ORDERING_ENABLED:-true}" == "false" || "${BRAVOS_PUBLIC_ORDERING_ENABLED:-true}" == "true" ]] || { echo "Use true or false for BRAVOS_PUBLIC_ORDERING_ENABLED." >&2; exit 1; }
   command -v docker >/dev/null || { echo "Docker is required." >&2; exit 1; }
   docker compose version >/dev/null
 }

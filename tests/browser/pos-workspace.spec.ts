@@ -89,6 +89,36 @@ async function chooseM(page: Page, data: Awaited<ReturnType<typeof seed>>) {
   await page.getByTestId("pos-product-tile").filter({ hasText: data.product.code }).click();
 }
 
+test("cashier selects a saved customer by full name or phone", async ({ page }) => {
+  const data = await seed(page);
+  const customerName = "محمد أحمد اختبار البحث";
+  const customerPhone = "01012345678";
+  await api(page, "POST", "/api/internal/sales", {
+    saleId: crypto.randomUUID(), operationId: crypto.randomUUID(), physicallyCompleted: true,
+    occurredAt: new Date().toISOString(), employeeDiscountPiasters: 0,
+    customerName, customerPhone, lines: [{ variantId: data.m.id, quantity: 1 }],
+  });
+  await openPos(page);
+  const checkout = page.getByRole("form", { name: "إتمام البيع" });
+  const name = checkout.getByLabel("اسم الزبون (اختياري)");
+  const phone = checkout.getByLabel("هاتف الزبون (اختياري)");
+  const find = checkout.getByRole("button", { name: "بحث عن زبون محفوظ" });
+  const match = checkout.getByRole("button", { name: `${customerName} · ${customerPhone}` });
+
+  await name.fill("محمد  أحمد اختبار البحث");
+  await find.click();
+  await match.click();
+  await expect(name).toHaveValue(customerName);
+  await expect(phone).toHaveValue(customerPhone);
+
+  await name.fill("اسم مختلف");
+  await phone.fill("+٢٠١٠١٢٣٤٥٦٧٨");
+  await find.click();
+  await match.click();
+  await expect(name).toHaveValue(customerName);
+  await expect(phone).toHaveValue(customerPhone);
+});
+
 test("cashier browses real staff categories and product prices without knowing a SKU", async ({ page }) => {
   const data = await seed(page);
   await logoutBeforeLogin(page);

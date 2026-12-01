@@ -261,6 +261,7 @@ test("the floor blocks an excessive discount and paid history stays a product li
 
 test("supplier purchases stay out of ordinary expenses and a product price can be maintained", async () => {
   const manager = await signIn("owner", "owner-pass-1");
+  expect((await api(manager, "POST", "/api/internal/active-branch", { branchId: abshwayId })).status).toBe(200);
   const seeded = await seedProduct(manager, "BUY", 50000, null);
   const supplier = await api(manager, "POST", "/api/internal/suppliers", { nameAr: "مورد BUY" });
   expect(supplier.status, JSON.stringify(supplier.body)).toBe(201);
@@ -401,6 +402,21 @@ test("managers read customer pages and product locations without cost fields", a
   const exact = await api(cashier, "GET", "/api/internal/customers/lookup?phone=01012345678");
   expect(exact.status, JSON.stringify(exact.body)).toBe(200);
   expect(exact.body.customer.normalizedPhone).toBe("01012345678");
+  const dialCode = encodeURIComponent("+٢٠ (١٠١) ٢٣٤-٥٦٧٨");
+  const international = await api(cashier, "GET", `/api/internal/customers/lookup?phone=${dialCode}`);
+  expect(international.body).toEqual(exact.body);
+  const managerInternational = await api(manager, "GET", `/api/internal/customers?q=${dialCode}`);
+  expect(managerInternational.body.customers).toEqual([exact.body.customer]);
+  const byFullName = await api(cashier, "GET", `/api/internal/customers/lookup?name=${encodeURIComponent("نادر  uxcust")}`);
+  expect(byFullName.status).toBe(200);
+  expect(byFullName.body).toEqual({ customer: exact.body.customer, matches: [exact.body.customer] });
+  const normalizedName = encodeURIComponent(`نادر${" ".repeat(90)}UXCUST`);
+  expect((await api(manager, "GET", `/api/internal/customers?q=${normalizedName}`)).body.customers).toEqual([exact.body.customer]);
+  const ambiguous = await api(cashier, "GET", "/api/internal/customers/lookup?name=UXCUST");
+  expect(ambiguous.body).toEqual({ customer: null, matches: matched.body.customers });
+  const escaped = await api(cashier, "GET", "/api/internal/customers/lookup?name=%25%25");
+  expect(escaped.body).toEqual({ customer: null, matches: [] });
+  expect((await api(undefined, "GET", "/api/internal/customers/lookup?name=UXCUST")).status).toBe(401);
 });
 
 function quantityAt(row: { locations: Array<{ code: string; quantity: number }> }, code: string): number {

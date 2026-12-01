@@ -3,7 +3,8 @@ const EASTERN_ARABIC = "۰۱۲۳۴۵۶۷۸۹";
 
 /** Digits for a partial search. This is not an identity and does not accept or merge a customer. */
 export function customerSearchDigits(value: string): string {
-  return foldCustomerDigits(value);
+  if (!/^[0-9٠-٩۰-۹\s+().-]+$/u.test(value)) return "";
+  return normalizeCustomerPhone(value) ?? foldCustomerDigits(value);
 }
 
 /** Exact digit identity for a customer. Returns null when the phone cannot be a saved identity. */

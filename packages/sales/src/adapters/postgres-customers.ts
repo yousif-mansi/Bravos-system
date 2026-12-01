@@ -32,13 +32,13 @@ export function createPostgresCustomerDirectory(queryable: Queryable): CustomerD
       return row ? toCustomer(row) : null;
     },
     async list(input: CustomerListQuery) {
-      const pattern = `%${input.query.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+      const pattern = `%${input.query.replace(/\s+/g, " ").replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
       const result = await queryable.query<{ id: string; normalized_phone: string; display_name: string }>(
         `SELECT id, normalized_phone, display_name
          FROM customer
          WHERE (
            $1 = ''
-           OR display_name ILIKE $2 ESCAPE '\\'
+           OR regexp_replace(btrim(display_name), '[[:space:]]+', ' ', 'g') ILIKE $2 ESCAPE '\\'
            OR ($3 <> '' AND normalized_phone LIKE '%' || $3 || '%')
          )
          AND (

@@ -1306,7 +1306,7 @@ export function createSalesServices(ports: {
         throw new SalesValidationError("بيانات العملاء غير صالحة.");
       }
       const rawQuery = body.q === undefined || body.q === null ? "" : body.q;
-      if (typeof rawQuery !== "string" || rawQuery.length > 80) {
+      if (typeof rawQuery !== "string" || rawQuery.length > 120) {
         throw new SalesValidationError("نص البحث غير صالح.");
       }
       const query = rawQuery.trim();
@@ -1339,7 +1339,7 @@ export function createSalesServices(ports: {
     async lookupCustomer(
       auth: VerifiedAuth | null,
       input: unknown,
-    ): Promise<{ customer: CustomerSummaryDto | null }> {
+    ): Promise<{ customer: CustomerSummaryDto | null; matches?: CustomerSummaryDto[] }> {
       await requireCashier(auth);
       if (!input || typeof input !== "object" || Array.isArray(input)) {
         throw new SalesValidationError("بيانات العميل غير صالحة.");
@@ -1349,8 +1349,14 @@ export function createSalesServices(ports: {
       if (keys.some((key) => key !== "phone" && key !== "name")) {
         throw new SalesValidationError("بيانات العميل غير صالحة.");
       }
-      if (body.name !== undefined && typeof body.name !== "string") {
+      if (body.name !== undefined && (typeof body.name !== "string" || body.name.length > 120)) {
         throw new SalesValidationError("اسم العميل غير صالح.");
+      }
+      if (body.phone === undefined || body.phone === "") {
+        const name = typeof body.name === "string" ? body.name.trim() : "";
+        if (name.length < 2) throw new SalesValidationError("أدخل حرفين على الأقل من اسم العميل.");
+        const matches = (await ports.customers.list({ query: name, digits: "", limit: 10, after: null })).map(toCustomerSummary);
+        return { customer: matches.length === 1 ? matches[0] ?? null : null, matches };
       }
       if (typeof body.phone !== "string") {
         throw new SalesValidationError("رقم الهاتف غير صالح للعميل.");

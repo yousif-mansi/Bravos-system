@@ -92,14 +92,14 @@ test(`keyboard at ${width}px reaches gallery, cart recovery actions and checkout
   await expect(first).not.toBeChecked();
   await expect(unavailable).toHaveCount(0);
 
-  const bar = page.getByLabel("Add product to bag", { exact: true });
+  const bar = page.getByLabel("Add product to cart", { exact: true });
   await expect(bar).toContainText(fixture.lastSize);
   const quantity = panel.getByRole("spinbutton", { name: "Quantity" });
   await page.keyboard.press("Tab");
   await expectKeyboardFocus(quantity);
   await page.keyboard.press("ControlOrMeta+A");
   await page.keyboard.type("2");
-  const inlineAdd = panel.getByRole("button", { name: "Add to bag", exact: true });
+  const inlineAdd = panel.getByRole("button", { name: "Add to cart", exact: true });
   await expect(inlineAdd).toBeDisabled();
   await expect(bar).toBeHidden();
   await expect(bar.getByRole("button", { includeHidden: true })).toBeDisabled();
@@ -111,11 +111,11 @@ test(`keyboard at ${width}px reaches gallery, cart recovery actions and checkout
   await expect(bar).toBeHidden();
   await page.screenshot({ path: testInfo.outputPath("phone-keyboard-add-focus.png") });
   await page.keyboard.press("Enter");
-  await expect(panel.getByRole("status")).toContainText("Added to your bag.");
+  await expect(panel.getByRole("status")).toContainText("Added to your cart.");
   await expect(quantity).toBeDisabled();
-  await expect(bar.getByRole("button", { name: "Available quantity is in your bag" })).toBeDisabled();
+  await expect(bar.getByRole("button", { name: "Available quantity is in your cart" })).toBeDisabled();
 
-  const cartLink = bar.getByRole("link", { name: "Added · View bag" });
+  const cartLink = bar.getByRole("link", { name: "Added · View cart" });
   await tabTo(page, cartLink);
   await expect(bar).toBeInViewport();
   await page.screenshot({ path: testInfo.outputPath("phone-keyboard-cart-focus.png") });
@@ -133,7 +133,7 @@ test(`keyboard at ${width}px reaches gallery, cart recovery actions and checkout
 
   const productLink = line.getByRole("link", { name: fixture.product.nameAr });
   await expectTargetSize(productLink);
-  const summary = page.getByRole("complementary", { name: "Bag summary" });
+  const summary = page.getByRole("complementary", { name: "Cart summary" });
   const refresh = summary.getByRole("button", { name: "Refresh product details" });
   await expect(refresh).toBeEnabled();
   await tabTo(page, refresh);
@@ -162,11 +162,11 @@ test(`keyboard at ${width}px reaches gallery, cart recovery actions and checkout
     await tabTo(page, productLink);
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(new RegExp(`/products/${fixture.product.id}$`));
-    const mobileAdd = page.getByLabel("Add product to bag", { exact: true }).getByRole("button", { name: "Add to bag", exact: true });
+    const mobileAdd = page.getByLabel("Add product to cart", { exact: true }).getByRole("button", { name: "Add to cart", exact: true });
     await tabTo(page, mobileAdd);
     await page.keyboard.press("Enter");
-    await expect(page.getByRole("status")).toContainText("Added to your bag.");
-    const addedCart = page.getByLabel("Add product to bag", { exact: true }).getByRole("link", { name: "Added · View bag" });
+    await expect(page.getByRole("status")).toContainText("Added to your cart.");
+    const addedCart = page.getByLabel("Add product to cart", { exact: true }).getByRole("link", { name: "Added · View cart" });
     await tabTo(page, addedCart);
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(`${STORE}/cart`);
@@ -430,7 +430,7 @@ test("reduced-motion desktop keyboard gallery preserves focus and leaves purchas
   const panel = page.getByRole("region", { name: "Choose size and color" });
   await expect(page.getByRole("heading", { name: fixture.product.nameAr })).toBeVisible();
   await expect(panel.getByRole("spinbutton", { name: "Quantity" })).toBeVisible();
-  await expect(panel.getByRole("button", { name: "Add to bag", exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Add to cart", exact: true })).toBeVisible();
 
   const frame = gallery.getByLabel("Use the left and right arrow keys to browse product photos");
   await tabTo(page, frame);
@@ -460,7 +460,7 @@ test("reduced-motion desktop keyboard gallery preserves focus and leaves purchas
   await page.keyboard.press("ArrowDown");
   await expectKeyboardFocus(last);
   await expect(last).toBeChecked();
-  await expect(panel.getByRole("button", { name: "Add to bag", exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Add to cart", exact: true })).toBeVisible();
   await expect.poll(() => page.locator("main").evaluate((element) =>
     element.getAnimations({ subtree: true }).filter((animation) => animation.playState === "running").length,
   )).toBe(0);

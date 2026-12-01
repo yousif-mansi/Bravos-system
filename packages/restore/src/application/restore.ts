@@ -34,8 +34,8 @@ export function createRestoreServices(deps: {
       await requireManager(auth, deps.actors);
     },
     async state(auth) {
-      await requireManager(auth, deps.actors);
-      return deps.store.state();
+      const actor = await requireManager(auth, deps.actors);
+      return { ...await deps.store.state(), canResetSalesAndOrders: actor.isOwner };
     },
     async pause(auth) {
       await requireStaff(auth, deps.actors);
@@ -90,6 +90,26 @@ export function createRestoreServices(deps: {
         throw error;
       }
     },
+    async createSalesResetPreview(auth, unknownInput) {
+      const actor = await requireManager(auth, deps.actors);
+      if (!actor.isOwner) throw new ForbiddenError();
+      const body = record(unknownInput);
+      exactKeys(body, ["operationId", "preRestoreBackupPassword"]);
+      const operationId = assertUuid(body.operationId);
+      const checkpointPassword = password(body.preRestoreBackupPassword);
+      return deps.store.stageSalesReset({
+        id: randomUuid(),
+        operationId,
+        payloadFingerprint: deps.archive.sha256(JSON.stringify({ target: "sales-and-orders-reset", operationId, actorStaffId: actor.id })),
+        actorStaffId: actor.id,
+        at: now(),
+        async checkpoint() {
+          const backup = await deps.backup.create(auth, { password: checkpointPassword });
+          const archive = await deps.archive.decode(backup.bytes, checkpointPassword);
+          return { backup, archive };
+        },
+      });
+    },
     async acknowledge(auth, previewId, unknownInput) {
       const actor = await requireStaff(auth, deps.actors);
       return deps.store.acknowledge({
@@ -121,6 +141,7 @@ export function createRestoreServices(deps: {
       const actor = await requireManager(auth, deps.actors);
       const id = assertUuid(previewId);
       const input = confirmRequest(unknownInput);
+      if (!actor.isOwner && (await deps.store.get(id))?.resetSalesAndOrders) throw new ForbiddenError();
       return deps.store.activate({
         id: randomUuid(),
         operationId: input.operationId,

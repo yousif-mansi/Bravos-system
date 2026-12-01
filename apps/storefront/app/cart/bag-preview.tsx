@@ -93,7 +93,7 @@ export function BagPreview() {
     if (!saved) return;
     scrollLock.current = null;
     document.body.style.overflow = saved.overflow;
-    // Same route only. A bag link should navigate without replaying this scroll position.
+    // Same route only. A cart link should navigate without replaying this scroll position.
     if (here() === saved.path) window.scrollTo({ left: saved.x, top: saved.y, behavior: "instant" });
   }
 
@@ -169,29 +169,29 @@ export function BagPreview() {
       <div className={styles.panel}>
         <header className={styles.header}>
           <div className={styles.heading}>
-            <h2 id={titleId}>Your bag</h2>
+            <h2 id={titleId}>Your cart</h2>
             <p>{itemCount === 1 ? "1 item" : `${itemCount} items`}</p>
           </div>
-          <button ref={closeRef} type="button" className={styles.close} aria-label="Close bag preview" onClick={() => closePreview(true)}>
+          <button ref={closeRef} type="button" className={styles.close} aria-label="Close cart preview" onClick={() => closePreview(true)}>
             <CloseIcon />
           </button>
         </header>
         {storageStatus === "unavailable" ? (
-          <p className={styles.storage} role="alert">This browser can't save the bag right now. These selections will be lost if you close or reload the page.</p>
+          <p className={styles.storage} role="alert">This browser can't save the cart right now. These selections will be lost if you close or reload the page.</p>
         ) : null}
         {storageStatus === "corrupt" ? (
-          <p className={styles.storage} role="alert">The saved bag couldn't be read. The original data was left unchanged, and this bag works only for now.</p>
+          <p className={styles.storage} role="alert">The saved cart couldn't be read. The original data was left unchanged, and this cart works only for now.</p>
         ) : null}
         <div className={styles.scroller}>
           {items.length === 0 ? (
             <div className={styles.empty}>
               <p className={styles.emptyMark} aria-hidden="true">BRAVOS</p>
-              <p className={styles.emptyTitle}>Your bag is empty</p>
+              <p className={styles.emptyTitle}>Your cart is empty</p>
               <p>Choose a product, then a size and color. Adding a product does not reserve it.</p>
               <Link className={styles.browse} href="/#catalog-title" onClick={() => closePreview(false)}>Browse products</Link>
             </div>
           ) : (
-            <ul className={styles.lines} aria-label="Bag items">
+            <ul className={styles.lines} aria-label="Cart items">
               {items.map((item) => (
                 <BagPreviewLine
                   key={item.variantId}
@@ -222,7 +222,7 @@ export function BagPreview() {
               </div>
             </dl>
             <p className={styles.estimateNote}>Saved item prices, before discounts and delivery. Review your total at checkout. Items are not reserved.</p>
-            <Link className={styles.review} href="/cart" onClick={() => closePreview(false)}>Review bag & checkout</Link>
+            <Link className={styles.review} href="/cart" onClick={() => closePreview(false)}>Review cart & checkout</Link>
           </footer>
         ) : null}
       </div>
@@ -235,7 +235,7 @@ export function BagPreview() {
         ref={triggerRef}
         type="button"
         className={styles.trigger}
-        aria-label="Preview bag"
+        aria-label="Preview cart"
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={portalReady ? dialogId : undefined}
@@ -276,8 +276,8 @@ function BagPreviewLine({ item, lineCap, failed, onImageError, onFollow }: {
         <p className={styles.variant}>Size: <span dir="auto">{item.sizeNameAr}</span> <span aria-hidden="true">·</span> Color: <span dir="auto">{item.colorNameAr}</span></p>
         <p className={styles.qty}>Qty <strong>{item.quantity}</strong></p>
         <p className={styles.lineMerchandise}><span>Merchandise</span> <strong>{formatEgp(item.unitPricePiasters * item.quantity)}</strong></p>
-        {unavailable ? <p className={styles.warning}>This selection was unavailable at its last check. Review the bag to refresh its availability.</p> : null}
-        {excessive && lineCap > 0 ? <p className={styles.warning}>Last checked availability: {lineCap}. Review the bag to change the quantity.</p> : null}
+        {unavailable ? <p className={styles.warning}>This selection was unavailable at its last check. Review the cart to refresh its availability.</p> : null}
+        {excessive && lineCap > 0 ? <p className={styles.warning}>Last checked availability: {lineCap}. Review the cart to change the quantity.</p> : null}
       </div>
     </li>
   );

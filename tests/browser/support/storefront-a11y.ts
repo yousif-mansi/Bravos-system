@@ -299,7 +299,7 @@ export async function expectKeyboardFocus(target: Locator) {
         const hit = document.elementFromPoint(centerX, centerY);
         const style = getComputedStyle(element);
         const rootStyle = getComputedStyle(document.documentElement);
-        const bar = document.querySelector('[aria-label="Add product to bag"]');
+        const bar = document.querySelector('[aria-label="Add product to cart"]');
         return {
           unobscured: centerX >= 0 && centerX < innerWidth && centerY >= 0 && centerY < innerHeight
             && Boolean(hit && (element === hit || element.contains(hit))),

@@ -109,14 +109,14 @@ test("invalid cart explains repair before disabled customer fields on mobile", a
     localStorage.setItem(key, JSON.stringify({ ...stored, revision: crypto.randomUUID(), items: stored.items.map((item: object) => ({ ...item, orderable: false })) }));
   });
   await page.setViewportSize({ width: 390, height: 844 });
-  const notice = page.getByRole("alert").filter({ hasText: "Update the bag before checkout" });
+  const notice = page.getByRole("alert").filter({ hasText: "Update the cart before checkout" });
   await expect(notice).toBeVisible();
-  await expect(notice.getByRole("link", { name: "Edit bag" })).toHaveAttribute("href", "/cart");
+  await expect(notice.getByRole("link", { name: "Edit cart" })).toHaveAttribute("href", "/cart");
   await expect(page.getByLabel("Name", { exact: false })).toBeDisabled();
   await expect(page.getByLabel("Name", { exact: false })).toHaveValue("عميل محفوظ");
   await expect(page.getByRole("button", { name: "Review price", exact: true })).toBeDisabled();
   expect((await notice.boundingBox())!.y).toBeLessThan((await page.locator("fieldset").first().boundingBox())!.y);
-  await notice.getByRole("link", { name: "Edit bag" }).click();
+  await notice.getByRole("link", { name: "Edit cart" }).click();
   await expect(page).toHaveURL(`${STORE}/cart`);
   await page.getByRole("link", { name: "Continue shopping" }).click();
   await expect(page).toHaveURL(`${STORE}/#catalog-title`);
@@ -170,7 +170,7 @@ test("stock repair roundtrip retains the checkout draft and requires a fresh quo
   expect((await response.json()).error.code).toBe("INSUFFICIENT_STOCK");
   const notice = page.getByRole("alert").filter({ hasText: "These choices cannot all be supplied together" });
   await expect(notice).toBeVisible();
-  await expect(notice.getByRole("link", { name: "Edit bag" })).toHaveAttribute("href", "/cart");
+  await expect(notice.getByRole("link", { name: "Edit cart" })).toHaveAttribute("href", "/cart");
   await expect(form.getByLabel("Name", { exact: false })).toHaveValue("عميل اختبار");
   await expect(form.getByLabel("Primary mobile number")).toHaveValue("01012345678");
   await expect(form.getByLabel("Detailed address")).toHaveValue("شارع الاختبار");
@@ -181,8 +181,8 @@ test("stock repair roundtrip retains the checkout draft and requires a fresh quo
   const context = form.locator('[aria-label="Preliminary order summary"]');
   await expect(context).toContainText("Preliminary total");
   expect((await context.boundingBox())!.y).toBeLessThan((await form.locator("fieldset").first().boundingBox())!.y);
-  await notice.getByRole("link", { name: "Edit bag" }).click();
-  await expect(page.getByRole("heading", { name: "Bag", exact: true })).toBeVisible();
+  await notice.getByRole("link", { name: "Edit cart" }).click();
+  await expect(page.getByRole("heading", { name: "Cart", exact: true })).toBeVisible();
   await page.locator(".cart-line").filter({ hasText: y.nameAr }).getByRole("button", { name: "Remove", exact: true }).click();
   await expect(page.locator(".cart-line")).toHaveCount(1);
   await page.getByRole("link", { name: "Checkout" }).click();
@@ -234,8 +234,8 @@ test("stock repair roundtrip retains the checkout draft and requires a fresh quo
   await page.getByRole("navigation", { name: "Filter by category" })
     .getByRole("link", { name: x.category.nameAr, exact: true }).click();
   await page.locator(`a.product-card[href="/products/${x.id}"]`).click();
-  await page.locator('[aria-label="Add product to bag"]').getByRole("button", { name: "Add to bag", exact: true }).click();
-  await expect(page.locator(".purchase-panel").getByRole("status")).toContainText("Added to your bag.");
+  await page.locator('[aria-label="Add product to cart"]').getByRole("button", { name: "Add to cart", exact: true }).click();
+  await expect(page.locator(".purchase-panel").getByRole("status")).toContainText("Added to your cart.");
   await page.getByRole("banner").locator('a[href="/cart"]').click();
   await page.getByRole("link", { name: "Checkout" }).click();
   await expect(form.getByLabel("Name", { exact: false })).toHaveValue("");
@@ -266,7 +266,7 @@ test("missing delivery areas explain the blocked decision before customer fields
     await expect(page.getByLabel("Name", { exact: false })).toBeDisabled();
     await expect(page.getByRole("button", { name: "Review price", exact: true })).toBeDisabled();
     expect((await notice.boundingBox())!.y).toBeLessThan((await page.locator("fieldset").first().boundingBox())!.y);
-    await notice.getByRole("link", { name: "Back to bag" }).click();
+    await notice.getByRole("link", { name: "Back to cart" }).click();
     await expect(page).toHaveURL(`${STORE}/cart`);
   } finally {
     for (const area of active) expect((await staffApi(page, "PUT", `/api/internal/delivery-areas/${area.id}`, { nameAr: area.nameAr, feePiasters: area.feePiasters, active: true })).status).toBe(200);
@@ -357,8 +357,8 @@ async function receive(page: Page, branchId: string, variantId: string) {
 
 async function addProduct(page: Page, productId: string) {
   await page.goto(`${STORE}/products/${productId}`);
-  await page.locator(".purchase-panel").getByRole("button", { name: "Add to bag" }).click();
-  await expect(page.locator(".purchase-panel").getByRole("status")).toContainText("Added to your bag.");
+  await page.locator(".purchase-panel").getByRole("button", { name: "Add to cart" }).click();
+  await expect(page.locator(".purchase-panel").getByRole("status")).toContainText("Added to your cart.");
 }
 
 async function savedCart(page: Page) { return page.evaluate(() => JSON.parse(localStorage.getItem("bravos-guest-cart-v1") ?? "null")); }

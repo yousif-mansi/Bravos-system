@@ -977,10 +977,11 @@ export function listCustomers(input: { q?: string; limit?: number; cursor?: stri
   return request<CustomerListDto>(`/api/internal/customers${query ? `?${query}` : ""}`);
 }
 
-export function lookupCustomer(input: { phone: string; name?: string }) {
-  const params = new URLSearchParams({ phone: input.phone });
+export function lookupCustomer(input: { phone?: string; name?: string }) {
+  const params = new URLSearchParams();
+  if (input.phone) params.set("phone", input.phone);
   if (input.name) params.set("name", input.name);
-  return request<{ customer: CustomerSummaryDto | null }>(`/api/internal/customers/lookup?${params.toString()}`);
+  return request<{ customer: CustomerSummaryDto | null; matches?: CustomerSummaryDto[] }>(`/api/internal/customers/lookup?${params.toString()}`);
 }
 
 export function customerHistory(customerId: string, period: "month" | "year") {

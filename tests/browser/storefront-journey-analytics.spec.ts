@@ -103,7 +103,7 @@ test("full shopping journey preserves aggregate analytics across desktop and mob
   expect(eventCount("cart_addition")).toBe(0);
 
   const panel = page.locator(".purchase-panel");
-  const mobileBar = page.getByLabel("Add product to bag", { exact: true });
+  const mobileBar = page.getByLabel("Add product to cart", { exact: true });
   const colors = panel.getByRole("group", { name: "Color" });
   const sizes = panel.getByRole("group", { name: "Size" });
   await expect(sizes.getByRole("radio")).toHaveCount(1);
@@ -124,8 +124,8 @@ test("full shopping journey preserves aggregate analytics across desktop and mob
   await expect(panel.getByLabel("Quantity")).toHaveValue("1");
   await expect(mobileBar).toBeHidden();
   await expectCounts(browsing);
-  await panel.getByRole("button", { name: "Add to bag", exact: true }).click();
-  await expect(panel.getByRole("status")).toContainText("Added to your bag.");
+  await panel.getByRole("button", { name: "Add to cart", exact: true }).click();
+  await expect(panel.getByRole("status")).toContainText("Added to your cart.");
   await expect.poll(() => eventCount("cart_addition")).toBe(1);
   await expectCounts({ ...browsing, successfulCartAdditions: 1 });
 
@@ -137,7 +137,7 @@ test("full shopping journey preserves aggregate analytics across desktop and mob
   await expect(mobileBar).toContainText(`L ${suffix}`);
   await expect(mobileBar).toContainText(`رملي ${suffix}`);
   await expectCounts({ ...browsing, successfulCartAdditions: 1 });
-  await mobileBar.getByRole("button", { name: "Add to bag", exact: true }).click();
+  await mobileBar.getByRole("button", { name: "Add to cart", exact: true }).click();
   await expect.poll(() => eventCount("cart_addition")).toBe(2);
   const additions = [...acceptedEvents.values()].filter((event) => event.eventType === "cart_addition");
   expect(additions).toHaveLength(2);
@@ -146,7 +146,7 @@ test("full shopping journey preserves aggregate analytics across desktop and mob
   await expect(mobileBar).toBeHidden();
   await expectCounts({ ...browsing, successfulCartAdditions: 2 });
 
-  await panel.getByRole("link", { name: "View bag", exact: true }).click();
+  await panel.getByRole("link", { name: "View cart", exact: true }).click();
   await expect(page).toHaveURL(/\/cart$/);
   await expect(page.locator(".cart-line")).toHaveCount(1);
   await expect(page.locator(".cart-line")).toContainText(`L ${suffix}`);

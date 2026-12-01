@@ -107,17 +107,17 @@ test("English storefront browses, persists an aggregated guest cart and handles 
   await colors.getByRole("radio", { name: "أسود متجر 18" }).check();
 
   await page.getByLabel("Quantity").fill("3");
-  await expect(page.getByRole("button", { name: "Add to bag" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Add to cart" })).toBeDisabled();
   await page.getByLabel("Quantity").fill("1");
-  await page.getByRole("button", { name: "Add to bag" }).click();
-  await expect(page.getByRole("status")).toContainText("Added to your bag.");
-  await page.getByRole("button", { name: "Add to bag" }).click();
-  await expect(page.getByRole("button", { name: "Available quantity is in your bag" })).toBeDisabled();
-  const headerCart = page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: /Bag/ });
+  await page.getByRole("button", { name: "Add to cart" }).click();
+  await expect(page.getByRole("status")).toContainText("Added to your cart.");
+  await page.getByRole("button", { name: "Add to cart" }).click();
+  await expect(page.getByRole("button", { name: "Available quantity is in your cart" })).toBeDisabled();
+  const headerCart = page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: /Cart/ });
   await expect(headerCart).toContainText("2");
   await headerCart.click();
-  await expect(page.getByRole("heading", { name: "Bag", exact: true })).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath("bag.png"), fullPage: true });
+  await expect(page.getByRole("heading", { name: "Cart", exact: true })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("cart.png"), fullPage: true });
   await expect(page.getByRole("heading", { name: "قميص برافوس اليومي" })).toHaveCount(1);
   await expect(page.locator(".cart-line output")).toHaveText("2");
   await page.reload();
@@ -130,7 +130,7 @@ test("English storefront browses, persists an aggregated guest cart and handles 
   });
   expect(sale.status).toBe(201);
   await page.getByRole("button", { name: "Refresh product details" }).click();
-  await expect(page.locator(".cart-line").getByRole("alert")).toHaveText("Only 1 of this item can stay in the bag with the other options.");
+  await expect(page.locator(".cart-line").getByRole("alert")).toHaveText("Only 1 of this item can stay in the cart with the other options.");
   await page.getByRole("button", { name: "Fit to available" }).click();
   await expect(page.locator(".cart-line output")).toHaveText("1");
 
@@ -151,7 +151,7 @@ test("English storefront browses, persists an aggregated guest cart and handles 
   await expect(unavailablePairs).toContainText(/EGP\s*700/);
   await expect(unavailablePairs).toContainText("Unavailable");
   await expect(page.locator(".purchase-panel").getByText("Size and color share one price and one available quantity. None can be ordered.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Add to bag" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Add to cart" })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
@@ -202,8 +202,8 @@ test("cart preserves corrupt storage and reports unavailable persistence", async
     Storage.prototype.setItem = () => { throw new DOMException("blocked", "SecurityError"); };
   });
   await blockedPage.goto("http://127.0.0.1:3001/cart");
-  await expect(blockedPage.locator("#main-content").locator("p[role='alert']")).toContainText("This browser can't save the bag right now");
-  await expect(blockedPage.getByLabel("Bag not saved")).toBeVisible();
+  await expect(blockedPage.locator("#main-content").locator("p[role='alert']")).toContainText("This browser can't save the cart right now");
+  await expect(blockedPage.getByLabel("Cart not saved")).toBeVisible();
   await expect(blockedPage.getByText("Review your selections, then add delivery details to see the final price.", { exact: true })).toHaveCount(0);
   await blockedPage.close();
 });

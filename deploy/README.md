@@ -2,7 +2,7 @@
 
 This stack runs PostgreSQL, the Fastify API, the built staff app, and Next.js storefront. It joins an **existing** shared Docker `edge` network and uses the existing Caddy on that network. It publishes no host ports. The database is reachable only on the private Compose network. Do not run the local `release:rehearse` command on the VPS.
 
-The examples use `staff.example.com` and `shop.example.com`; replace them with two real DNS names. Internal operations launch before public ordering. This does not by itself certify a production launch; use the gates in [release rehearsal](../docs/development/release-rehearsal.md) and test the actual POS devices.
+The examples use `staff.example.com` and `shop.example.com`; replace them with two real DNS names. For an internal-only launch, explicitly disable public ordering in `.env`. This does not by itself certify a production launch; use the gates in [release rehearsal](../docs/development/release-rehearsal.md) and test the actual POS devices.
 
 ## Server setup
 
@@ -62,7 +62,7 @@ Update the checkout to a reviewed commit, then run `deploy/scripts/deploy.sh`. I
 
 `deploy/systemd/bravos-backup.service` and `.timer` are optional nightly scheduling templates for a checkout at `/opt/bravos` owned by the `bravos` account. Adjust paths/account if different, copy both to `/etc/systemd/system`, run `sudo systemctl daemon-reload`, then `sudo systemctl enable --now bravos-backup.timer`. Review the first `journalctl -u bravos-backup.service` result and arrange an encrypted offsite copy separately. Membership in the Docker group grants broad host control, so use a dedicated trusted operator account.
 
-To enable public ordering, finish the internal rollout and stock/device checks first, set `BRAVOS_PUBLIC_ORDERING_ENABLED=true` in `.env`, then rerun `deploy.sh`. The public runtime endpoint must report the new state. Receipt phone and paper width are baked into the staff image at build time from `VITE_POS_RECEIPT_*`; set those before `deploy.sh` when they change.
+Public ordering is enabled by default in this stack. An existing `.env` with `BRAVOS_PUBLIC_ORDERING_ENABLED=false` still closes checkout. After stock and delivery-area checks, update that setting to `true` and rerun `deploy.sh`. Verify `Public ordering: enabled` in `deploy/scripts/status.sh` and check `/api/public/runtime` on the storefront. To intentionally pause new orders, set it to `false` and rerun `deploy.sh`. Receipt phone and paper width are baked into the staff image at build time from `VITE_POS_RECEIPT_*`; set those before `deploy.sh` when they change.
 
 The API currently counts sign-in attempts by the reverse proxy's connection address, so all clients behind this edge share its sign-in rate limit. This needs a narrowly trusted proxy configuration and hosted verification before relying on it with multiple shop devices. API liveness and successful image builds do not prove TLS, PostgreSQL recovery, offline sync, physical printing, or completed business flows.
 

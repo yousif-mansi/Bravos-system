@@ -31,7 +31,7 @@ export function CartLine({ item, lineCap, onQuantityChange, onRemove }: CartLine
         <p className={styles.unitPrice}>Unit price <strong>{formatEgp(item.unitPricePiasters)}</strong></p>
         {unavailable ? <p className={`stock-warning ${styles.stockWarning}`} role="alert">This selection is unavailable right now. Remove it or wait for stock to return.</p> : null}
         {excessive && cap > 0 ? (
-          <p className={`stock-warning ${styles.stockWarning}`} role="alert">Only {cap} of this item can stay in the bag with the other options.</p>
+          <p className={`stock-warning ${styles.stockWarning}`} role="alert">Only {cap} of this item can stay in the cart with the other options.</p>
         ) : null}
       </div>
       <div className={styles.actions}>

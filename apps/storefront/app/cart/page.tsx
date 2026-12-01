@@ -78,25 +78,25 @@ export default function CartPage() {
 
   const heading = (
     <div className={`page-title ${styles.heading}`}>
-      <h1>Bag</h1>
+      <h1>Cart</h1>
       <p>{!cart.hydrated || cart.storageStatus === "ready"
         ? "Review your selections, then add delivery details to see the final price."
-        : "You can use the bag now, but these selections are saved only on this page for now."}</p>
+        : "You can use the cart now, but these selections are saved only on this page for now."}</p>
     </div>
   );
 
   if (!cart.hydrated) {
-    return <main id="main-content" className={`cart-page ${styles.page}`}>{heading}<div key="hydrating" className={styles.hydrating} role="status"><h2>Preparing your bag</h2><p>One moment… restoring the items saved in this browser.</p></div></main>;
+    return <main id="main-content" className={`cart-page ${styles.page}`}>{heading}<div key="hydrating" className={styles.hydrating} role="status"><h2>Preparing your cart</h2><p>One moment… restoring the items saved in this browser.</p></div></main>;
   }
 
   return (
     <main id="main-content" className={`cart-page ${styles.page}`}>
       {heading}
       {cart.storageStatus === "unavailable" ? (
-        <p className={styles.storageWarning} role="alert">This browser can't save the bag right now. These selections will be lost if you close or reload the page.</p>
+        <p className={styles.storageWarning} role="alert">This browser can't save the cart right now. These selections will be lost if you close or reload the page.</p>
       ) : null}
       {cart.storageStatus === "corrupt" ? (
-        <p className={styles.storageWarning} role="alert">The saved bag couldn't be read. The original data was left unchanged, and this bag works only for now.</p>
+        <p className={styles.storageWarning} role="alert">The saved cart couldn't be read. The original data was left unchanged, and this cart works only for now.</p>
       ) : null}
       {cart.items.length > 0 || availabilityNotice.text ? <div key="availability" className={styles.statusSlot}>
         <p className={`cart-status ${styles.status}${availabilityNotice.failed ? ` ${styles.errorStatus}` : ""}`} role="status">{availabilityNotice.text || (checking ? "Checking product details and prices…" : "Review product details and prices before you continue.")}</p>
@@ -104,13 +104,13 @@ export default function CartPage() {
       {cart.items.length === 0 ? (
         <div className={`empty-state ${styles.empty}`}>
           <p className={styles.emptyMark} aria-hidden="true">BRAVOS</p>
-          <h2>Your bag is empty</h2>
-          <p>Choose a product, size, and color to add it here. Adding products to your bag does not reserve stock.</p>
+          <h2>Your cart is empty</h2>
+          <p>Choose a product, size, and color to add it here. Adding products to your cart does not reserve stock.</p>
           <Link className="button-link" href="/">Browse products</Link>
         </div>
       ) : (
         <div className={styles.layout}>
-          <section className={styles.lines} aria-label="Bag items">
+          <section className={styles.lines} aria-label="Cart items">
             {cart.items.map((item) => (
               <CartLine
                 key={item.variantId}

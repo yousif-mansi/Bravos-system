@@ -110,7 +110,7 @@ test("manager publishes product media and customers see only selectable stocked 
     await expect(pair).toContainText(/EGP\s*340/);
   }
   await expect(unavailablePairs).toContainText("Unavailable");
-  await expect(page.getByRole("button", { name: "Add to bag" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Add to cart" })).toHaveCount(0);
 
   const warehouseId = "33333333-3333-4333-8333-333333333333";
   const branchId = (await staffApi(page, "GET", "/api/internal/workspace")).body.activeBranch.id;
@@ -208,7 +208,7 @@ test("manager publishes product media and customers see only selectable stocked 
   }
   await expect(previewPairs).toContainText("Unavailable");
   await expect(page.locator(".purchase-panel").getByText("Size and color share one price and one available quantity. None can be ordered.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Add to bag" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Add to cart" })).toHaveCount(0);
 
   const hidden = await staffApi(page, "PATCH", `/api/internal/catalog/products/${product.id}`, productWrite(comingSoon.body as ManagerProductDto, "hidden"));
   expect(hidden.status).toBe(200);

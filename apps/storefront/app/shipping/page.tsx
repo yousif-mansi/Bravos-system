@@ -18,7 +18,7 @@ export default function ShippingPage() {
       <p>Choose from the available delivery areas at checkout to see the current fee.</p>
       <h2>Before confirmation</h2>
       <p>Your order starts as a request. Placing it does not reserve the items. A Bravos representative contacts you on WhatsApp to confirm availability.</p>
-      <p>We check the whole bag during the price review and again before confirmation. If something is unavailable, we discuss it with you on WhatsApp before confirming.</p>
+      <p>We check the whole cart during the price review and again before confirmation. If something is unavailable, we discuss it with you on WhatsApp before confirming.</p>
       <p className={styles.related}>
         <Link href="/returns">Returns</Link>
         <Link href="/contact">Contact</Link>

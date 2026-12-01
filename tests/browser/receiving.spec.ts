@@ -166,6 +166,15 @@ test("manager receives separate cost batches and cashier sees their branch quant
   const quantities = form.getByLabel("الكمية");
   const costs = form.getByLabel("تكلفة الشراء بالجنيه");
   await products.nth(0).selectOption({ label: "PT-E2E — بنطلون تجريبي" });
+  await form.getByRole("button", { name: "طباعة باركود PT-E2E" }).click();
+  const label = page.getByRole("dialog", { name: "ملصق المنتج" });
+  await expect(label.getByText("رمز المنتج: PT-E2E")).toBeVisible();
+  const preview = label.frameLocator('iframe[title="معاينة الملصق"]');
+  await expect(preview.getByRole("img", { name: "PT-E2E" })).toBeVisible();
+  await expect(preview.locator(".bars svg rect").first()).toBeAttached();
+  await label.getByRole("button", { name: "إلغاء" }).click();
+  await expect(label).toBeHidden();
+  await expect(products.nth(0)).toHaveValue(product.body.id);
   await quantities.nth(0).fill("10");
   await costs.nth(0).fill("100");
   await products.nth(1).selectOption({ label: "PT-E2E — بنطلون تجريبي" });

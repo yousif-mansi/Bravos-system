@@ -101,6 +101,14 @@ export type RestoreStore = {
     actorStaffId: string;
     at: Date;
   }): Promise<{ value: RestorePreviewDto; created: boolean }>;
+  stageSalesReset(input: {
+    id: string;
+    operationId: string;
+    payloadFingerprint: string;
+    actorStaffId: string;
+    at: Date;
+    checkpoint(): Promise<{ backup: CreatedBackup; archive: DecodedBackupArchive }>;
+  }): Promise<{ value: RestorePreviewDto; created: boolean }>;
   attachPreRestoreBackup(input: {
     previewId: string;
     backup: CreatedBackup;
@@ -137,6 +145,7 @@ export type RestoreServices = {
   list(auth: VerifiedAuth | null): Promise<RestorePreviewDto[]>;
   get(auth: VerifiedAuth | null, previewId: string): Promise<RestorePreviewDto>;
   createPreview(auth: VerifiedAuth | null, input: unknown): Promise<{ value: RestorePreviewDto; created: boolean }>;
+  createSalesResetPreview(auth: VerifiedAuth | null, input: unknown): Promise<{ value: RestorePreviewDto; created: boolean }>;
   acknowledge(auth: VerifiedAuth | null, previewId: string, input: unknown): Promise<RestorePreviewDto>;
   cancel(auth: VerifiedAuth | null, previewId: string): Promise<RestorePreviewDto>;
   downloadPreRestoreBackup(

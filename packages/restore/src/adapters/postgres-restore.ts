@@ -22,6 +22,7 @@ import {
 } from "@bravos/contracts";
 import { Pool, type PoolClient, type QueryResultRow } from "pg";
 import { assertCrossFeatureLinks, type RestoreTables } from "../domain/archive-links.ts";
+import { resetSalesAndOrders } from "../domain/sales-reset.ts";
 import { RestorePausedError, RestoreStaleError, RestoreValidationError } from "../domain/errors.ts";
 import type {
   RestoreFeaturePort,
@@ -124,7 +125,7 @@ type PreviewRow = {
   source_generation: string | null;
   expected_generation: string;
   staging_database_name: string;
-  manifest_json: BackupManifest;
+  manifest_json: BackupManifest & { resetSalesAndOrders?: boolean };
   differences_json: RestoreDifferenceDto[];
   blocking_reasons_json: string[];
   preview_fingerprint: string | null;
@@ -237,7 +238,7 @@ export function createPostgresRestoreStore(input: {
           [
             stageInput.id, stageInput.operationId, stageInput.payloadFingerprint, stageInput.archive.manifest.backupId,
             stageInput.archiveSha256, stageInput.archive.manifest.schemaVersion, stageInput.archive.manifest.sourceGeneration,
-            runtime.rows[0]!.current_generation, stageName, JSON.stringify(stageInput.archive.manifest),
+            runtime.rows[0]!.current_generation, stageName, JSON.stringify({ ...stageInput.archive.manifest, resetSalesAndOrders: false }),
             stageInput.actorStaffId, stageInput.at,
           ],
         );
@@ -264,6 +265,83 @@ export function createPostgresRestoreStore(input: {
           throw new AggregateError([error, ...cleanupFailures], "Restore staging failed and its cleanup did not complete.");
         }
         throw asDataError(error, "تعذر تحميل النسخة في قاعدة الاستعادة المعزولة. تحقق من سلامة روابط البيانات.");
+      }
+    },
+
+    async stageSalesReset(resetInput) {
+      const stageName = `bravos_restore_stage_${resetInput.id.replaceAll("-", "")}`;
+      const replay = await control(async (client) => {
+        const existing = await getPreviewByOperation(client, resetInput.operationId);
+        if (existing) return assertReplay(existing, resetInput.payloadFingerprint);
+        const runtime = await client.query<{ current_generation: string; paused_preview_id: string | null }>(
+          "SELECT current_generation::text, paused_preview_id FROM restore_runtime WHERE singleton = TRUE FOR UPDATE",
+        );
+        const current = runtime.rows[0]!;
+        if (current.paused_preview_id) throw new RestorePausedError("توجد معاينة استعادة أخرى قيد المراجعة. ألغها أولاً.");
+        const schema = (await client.query<{ id: string }>("SELECT id FROM schema_migrations ORDER BY id DESC LIMIT 1")).rows[0]!.id;
+        // Reserve the pause before taking the checkpoint. No business write can land between
+        // the checkpoint and the reset, and no second database connection is needed in this transaction.
+        await client.query(
+          `INSERT INTO restore_preview (
+             id, operation_id, payload_fingerprint, status, backup_id, archive_sha256, archive_schema_version,
+             source_generation, expected_generation, staging_database_name, manifest_json, created_by_staff_id,
+             created_at, paused_at
+           ) VALUES ($1, $2, $3, 'staged', $1, $3, $4, $5, $5, $6, $7::jsonb, $8, $9, $9)`,
+          [resetInput.id, resetInput.operationId, resetInput.payloadFingerprint, schema, current.current_generation,
+            stageName, JSON.stringify({ resetSalesAndOrders: true, totalRecordCount: 0 }), resetInput.actorStaffId, resetInput.at],
+        );
+        await client.query(
+          "UPDATE restore_runtime SET paused_preview_id = $1, paused_at = $2, paused_by_staff_id = $3 WHERE singleton = TRUE",
+          [resetInput.id, resetInput.at, resetInput.actorStaffId],
+        );
+        return null;
+      });
+      if (replay) return { value: await dto(replay), created: false };
+
+      try {
+        const { backup, archive } = await resetInput.checkpoint();
+        const data = resetSalesAndOrders(archive.data);
+        const tables = flattenData(data);
+        assertArchiveTables(tables, factories.features(pool));
+        assertCrossFeatureLinks(tables);
+        await createStage(databaseUrl, stageName, { manifest: archive.manifest, data }, factories);
+
+        // A reset intentionally drops the selected rows. The normal restore merge would put them back.
+        const differences = archive.manifest.sections.map((section) => {
+          const remaining = Object.values(data[section.name]).reduce((sum, rows) => sum + rows.length, 0);
+          return {
+            section: section.name,
+            archivedRecordCount: section.recordCount,
+            liveRecordCount: section.recordCount,
+            restoredRecordCount: remaining,
+            archiveOnlyRecordCount: 0,
+            liveOnlyRecordCount: 0,
+            conflictingRecordCount: 0,
+            difference: remaining - section.recordCount,
+          };
+        });
+        await control(async (client) => {
+          const preview = await mustGet(client, resetInput.id, true);
+          if (preview.status !== "staged" || archive.manifest.sourceGeneration !== Number(preview.expected_generation)) {
+            throw new RestoreStaleError();
+          }
+          await client.query(
+            `UPDATE restore_preview SET status = 'paused', backup_id = $2, archive_sha256 = $3, manifest_json = $4::jsonb,
+               pre_restore_archive = $5, pre_restore_archive_sha256 = $3, pre_restore_backup_id = $2,
+               differences_json = $6::jsonb, archive_schema_version = $7 WHERE id = $1`,
+            [preview.id, archive.manifest.backupId, backup.archiveSha256,
+              JSON.stringify({ ...archive.manifest, resetSalesAndOrders: true }),
+              Buffer.from(backup.bytes), JSON.stringify(differences), archive.manifest.schemaVersion],
+          );
+        });
+        return { value: await dto(await mustGet(pool, resetInput.id)), created: true };
+      } catch (error) {
+        const cleanupFailures = await failuresOf([
+          cancelPreview(control, resetInput.id, resetInput.actorStaffId),
+          dropStage(databaseUrl, stageName),
+        ]);
+        if (cleanupFailures.length) throw new AggregateError([error, ...cleanupFailures], "Sales reset staging cleanup failed.");
+        throw asDataError(error, "تعذر تجهيز تصفير المبيعات والطلبات. لم تتغيّر بيانات المتجر.");
       }
     },
 
@@ -676,6 +754,7 @@ async function refreshReadiness(client: PoolClient, previewId: string, features:
   }
   const targetSchema = (await client.query<{ id: string }>("SELECT id FROM schema_migrations ORDER BY id DESC LIMIT 1")).rows[0]?.id;
   const fingerprint = sha256(JSON.stringify({
+    ...(row.manifest_json.resetSalesAndOrders ? { resetSalesAndOrders: true } : {}),
     sourceSchema: row.archive_schema_version,
     targetSchema,
     archiveSha256: row.archive_sha256,
@@ -1288,6 +1367,7 @@ async function previewDto(queryable: Queryable, row: PreviewRow, liveTills: Rest
   return {
     id: row.id,
     operationId: row.operation_id,
+    ...(row.manifest_json.resetSalesAndOrders ? { resetSalesAndOrders: true as const } : {}),
     status: row.status,
     backupId: row.backup_id,
     archiveSha256: row.archive_sha256,

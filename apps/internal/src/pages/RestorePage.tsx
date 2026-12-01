@@ -17,6 +17,7 @@ import {
   activateRestorePreview,
   cancelRestorePreview,
   createRestorePreview,
+  createSalesResetPreview,
   downloadPreRestoreBackup,
   getRestorePreview,
   getRestoreState,
@@ -67,6 +68,8 @@ export default function RestorePage({
   const [currentGeneration, setCurrentGeneration] = useState(0);
   const [activePreviewId, setActivePreviewId] = useState<string | null>(null);
   const [marker, setMarker] = useState<PendingRestore | null>(null);
+  const [canReset, setCanReset] = useState(false);
+  const [preparingReset, setPreparingReset] = useState(false);
   const [archive, setArchive] = useState<File | null>(null);
   const [archivePassword, setArchivePassword] = useState("");
   const [checkpointPassword, setCheckpointPassword] = useState("");
@@ -138,6 +141,7 @@ export default function RestorePage({
         }
         const preferredId = selectId ?? active?.id ?? recovered?.id ?? selectedIdRef.current;
         setCurrentGeneration(state.currentGeneration);
+        setCanReset(state.canResetSalesAndOrders === true);
         setActivePreviewId(active?.id ?? null);
         setPreviews(nextPreviews);
         setDeferred(nextDeferred);
@@ -223,6 +227,7 @@ export default function RestorePage({
         setMarker(currentMarker);
       }
       setCurrentGeneration(state.currentGeneration);
+      setCanReset(state.canResetSalesAndOrders === true);
       setActivePreviewId(active?.id ?? null);
       setPreviews(nextPreviews);
       setDeferred(nextDeferred);
@@ -253,12 +258,12 @@ export default function RestorePage({
 
   async function stage(event: FormEvent) {
     event.preventDefault();
-    if (busy || !archive) return;
-    if (!archive.name.toLowerCase().endsWith(".bravos-backup")) {
+    if (busy || (preparingReset ? !canReset : !archive)) return;
+    if (!preparingReset && !archive?.name.toLowerCase().endsWith(".bravos-backup")) {
       setError("اختر ملف نسخة BRAVOS بامتداد .bravos-backup.");
       return;
     }
-    if (![archivePassword, checkpointPassword].every(validPassword)) {
+    if (!validPassword(checkpointPassword) || (!preparingReset && !validPassword(archivePassword))) {
       setError("يجب أن تكون كل كلمة حماية من 12 إلى 128 حرفاً.");
       return;
     }
@@ -292,14 +297,12 @@ export default function RestorePage({
           }
           return;
         }
-        const archiveBase64 = await fileBase64(archive);
+        const request = { operationId: pending.operationId, preRestoreBackupPassword: checkpointPassword };
+        const archiveBase64 = !preparingReset && archive ? await fileBase64(archive) : null;
         if (!stillCurrent(staffId, epoch, token)) return;
-        const created = await createRestorePreview({
-          operationId: pending.operationId,
-          archiveBase64,
-          archivePassword,
-          preRestoreBackupPassword: checkpointPassword,
-        });
+        const created = archiveBase64 === null
+          ? await createSalesResetPreview(request)
+          : await createRestorePreview({ ...request, archiveBase64, archivePassword });
         if (!stillCurrent(staffId, epoch, token)) return;
         const attached = attachRestorePreview(staffId, {
           operationId: created.operationId,
@@ -310,7 +313,9 @@ export default function RestorePage({
         setSelected(created);
         previewFeedback.reveal();
         setDownloadedSha256(null);
-        setNotice("تم فك النسخة والتحقق منها في قاعدة معزولة. راجع الفروق والأجهزة قبل التفعيل.");
+        setNotice(created.resetSalesAndOrders
+          ? "أُعدت معاينة التصفير دون حذف أي بيانات. راجع الأثر والأجهزة قبل التأكيد."
+          : "تم فك النسخة والتحقق منها في قاعدة معزولة. راجع الفروق والأجهزة قبل التفعيل.");
         await refresh(created.id);
       });
     } catch (caught) {
@@ -341,7 +346,7 @@ export default function RestorePage({
         } else {
           setError(caught instanceof ApiError && caught.status < 500
             ? caught.messageAr
-            : "نتيجة إنشاء المعاينة غير مؤكدة. بقي معرّف العملية محفوظاً فقط؛ أعد المحاولة بالملف نفسه وكلمات الحماية نفسها.");
+            : "نتيجة إنشاء المعاينة غير مؤكدة. بقي معرّف العملية محفوظاً؛ حدّث الحالة قبل إعادة المحاولة.");
         }
       }
     } finally {
@@ -581,13 +586,21 @@ export default function RestorePage({
       </section>
 
       {!activePreviewId && (!selected || ["cancelled", "activated"].includes(selected.status)) ? (
-        <form className="card restore-upload" aria-label="إنشاء معاينة استعادة" onSubmit={(event) => void stage(event)}>
-          <h2>رفع نسخة للمراجعة</h2>
+        <form className="card restore-upload" aria-label={preparingReset ? "معاينة تصفير المبيعات والطلبات" : "إنشاء معاينة استعادة"} onSubmit={(event) => void stage(event)}>
+          <h2>{preparingReset ? "تصفير المبيعات والطلبات" : "رفع نسخة للمراجعة"}</h2>
+          {canReset ? (
+            <button className="secondary" type="button" disabled={Boolean(busy)} onClick={() => { setArchive(null); setArchivePassword(""); setPreparingReset(!preparingReset); }}>
+              {preparingReset ? "العودة إلى استعادة نسخة" : "تصفير المبيعات والطلبات"}
+            </button>
+          ) : null}
           {marker && !marker.previewId ? (
             <p className="restore-operation-warning" role="status">
               توجد محاولة لم تُحسم بعد. سيُعاد استخدام معرّف العملية نفسه لمنع التكرار.
             </p>
           ) : null}
+          {preparingReset ? (
+            <p className="error">سيحذف التصفير سجل المبيعات والطلبات والمرتجعات والتصحيحات المرتبطة بها، ويعكس أثرها على أرصدة الدفعات في الفروع. راجع الكميات الفعلية قبل التأكيد.</p>
+          ) : <>
           <div className="field">
             <label htmlFor="restore-archive">ملف النسخة المشفرة</label>
             <input
@@ -602,6 +615,7 @@ export default function RestorePage({
             <label htmlFor="restore-archive-password">كلمة حماية النسخة المرفوعة</label>
             <input id="restore-archive-password" type="password" autoComplete="off" value={archivePassword} onChange={(event) => setArchivePassword(event.target.value)} />
           </div>
+          </>}
           <div className="field">
             <label htmlFor="restore-checkpoint-password">كلمة حماية نسخة البيانات الحالية</label>
             <input id="restore-checkpoint-password" type="password" autoComplete="new-password" value={checkpointPassword} onChange={(event) => setCheckpointPassword(event.target.value)} />
@@ -610,7 +624,9 @@ export default function RestorePage({
             <label htmlFor="restore-checkpoint-confirmation">تأكيد كلمة حماية نسخة البيانات الحالية</label>
             <input id="restore-checkpoint-confirmation" type="password" autoComplete="new-password" value={checkpointConfirmation} onChange={(event) => setCheckpointConfirmation(event.target.value)} />
           </div>
-          <button type="submit" disabled={Boolean(busy) || !archive}>فك النسخة وإنشاء المعاينة</button>
+          <button type="submit" disabled={Boolean(busy) || (!preparingReset && !archive)}>
+            {preparingReset ? "إنشاء معاينة التصفير" : "فك النسخة وإنشاء المعاينة"}
+          </button>
         </form>
       ) : null}
 
@@ -618,6 +634,7 @@ export default function RestorePage({
         <RestorePreview
           preview={selected}
           busy={Boolean(busy) || refreshing}
+          canActivate={!selected.resetSalesAndOrders || canReset}
           refreshing={refreshing}
           feedback={previewFeedback}
           downloadedSha256={downloadedSha256}
@@ -678,6 +695,7 @@ function RestorePreview(props: {
   preview: RestorePreviewDto;
   busy: boolean;
   refreshing: boolean;
+  canActivate: boolean;
   feedback: ReturnType<typeof useRevealFeedback<HTMLElement>>;
   downloadedSha256: string | null;
   confirmationFingerprint: string;
@@ -695,7 +713,7 @@ function RestorePreview(props: {
   return (
     <section ref={props.feedback.regionRef} className={`card restore-preview reveal-feedback${props.feedback.highlighted ? " is-highlighted" : ""}`} aria-label="تفاصيل معاينة الاستعادة">
       <div className="restore-preview-heading">
-        <div><h2 ref={props.feedback.headingRef} tabIndex={-1}>معاينة النسخة</h2><p className="muted">الحالة: {statusLabel(preview.status)}</p></div>
+        <div><h2 ref={props.feedback.headingRef} tabIndex={-1}>{preview.resetSalesAndOrders ? "معاينة تصفير المبيعات والطلبات" : "معاينة النسخة"}</h2><p className="muted">الحالة: {statusLabel(preview.status)}</p></div>
         <button className="secondary" type="button" disabled={props.busy} onClick={props.onRefresh}>{props.refreshing ? "جارٍ تحديث الحالة…" : "تحديث الحالة"}</button>
       </div>
       <dl className="restore-metadata">
@@ -705,9 +723,14 @@ function RestorePreview(props: {
         <div><dt>الجيل المتوقع</dt><dd>{preview.expectedGeneration}</dd></div>
       </dl>
 
+      {preview.resetSalesAndOrders && preview.status === "staged" ? (
+        <p className="notice" role="status">جارٍ إعداد المعاينة والنسخة المشفرة.</p>
+      ) : <>
       <div className="notice" data-testid="restore-validation-summary">
         <strong>اكتمل تحقق الروابط وأعداد السجلات</strong>
-        <p>حمّل الخادم النسخة في قاعدة معزولة وتحقق من روابط السجلات وتطابق مبالغ وحدات البيع مع أسطرها، ثم دمج النشاط الأحدث دون استبدال أي سجل تغيّر.</p>
+        <p>{preview.resetSalesAndOrders
+          ? "أُعيد حساب الأرصدة حسب حركات البيع والطلبات في قاعدة معزولة. تأكد من وجود الكميات فعلياً في الفروع قبل التفعيل."
+          : "حمّل الخادم النسخة في قاعدة معزولة وتحقق من روابط السجلات وتطابق مبالغ وحدات البيع مع أسطرها، ثم دمج النشاط الأحدث دون استبدال أي سجل تغيّر."}</p>
         <p>
           سجلات النسخة: {preview.totalRecordCount} — السجلات الحالية المقارنة: {
             preview.differences.reduce((total, row) => total + row.liveRecordCount, 0)
@@ -715,24 +738,27 @@ function RestorePreview(props: {
         </p>
       </div>
 
-      <h3>الفروق بعد دمج النشاط الأحدث</h3>
+      <h3>{preview.resetSalesAndOrders ? "السجلات قبل التصفير وبعده" : "الفروق بعد دمج النشاط الأحدث"}</h3>
       <div className="restore-differences" data-testid="restore-differences">
         {BACKUP_SECTION_NAMES.map((section) => {
           const row = preview.differences.find((difference) => difference.section === section);
           return (
             <div className="restore-difference" key={section}>
               <strong>{SECTION_LABELS[section]}</strong>
-              <span>النسخة: {row?.archivedRecordCount ?? 0}</span>
+              {!preview.resetSalesAndOrders ? <span>النسخة: {row?.archivedRecordCount ?? 0}</span> : null}
               <span>الحالي: {row?.liveRecordCount ?? 0}</span>
               <span>بعد التفعيل: {row?.restoredRecordCount ?? 0}</span>
-              <span>من النسخة فقط: {row?.archiveOnlyRecordCount ?? 0}</span>
-              <span>أحدث من النسخة: {row?.liveOnlyRecordCount ?? 0}</span>
-              <span className={row?.conflictingRecordCount ? "error" : undefined}>قيم مختلفة لنفس السجل: {row?.conflictingRecordCount ?? 0}</span>
+              {!preview.resetSalesAndOrders ? <>
+                <span>من النسخة فقط: {row?.archiveOnlyRecordCount ?? 0}</span>
+                <span>أحدث من النسخة: {row?.liveOnlyRecordCount ?? 0}</span>
+                <span className={row?.conflictingRecordCount ? "error" : undefined}>قيم مختلفة لنفس السجل: {row?.conflictingRecordCount ?? 0}</span>
+              </> : null}
             </div>
           );
         })}
       </div>
 
+      </>}
       <h3>أجهزة نقاط البيع المعروفة</h3>
       {preview.devices.length === 0 ? <p className="notice">لا توجد أجهزة بيع معروفة تحتاج إلى إقرار.</p> : (
         <div className="restore-devices" data-testid="restore-devices">
@@ -775,7 +801,7 @@ function RestorePreview(props: {
         </div>
       ) : null}
 
-      {preview.status === "ready" && preview.previewFingerprint ? (
+      {props.canActivate && preview.status === "ready" && preview.previewFingerprint ? (
         <div className="restore-activation">
           <h3>التفعيل النهائي</h3>
           <p>انسخ بصمة المعاينة التالية كاملة: <bdi data-testid="restore-fingerprint">{preview.previewFingerprint}</bdi></p>
@@ -785,9 +811,11 @@ function RestorePreview(props: {
           </div>
           <label className="checkbox-row" htmlFor="restore-confirm-consequences">
             <input id="restore-confirm-consequences" type="checkbox" checked={props.confirmedConsequences} onChange={(event) => props.onConfirmed(event.target.checked)} />
-            أفهم أن التفعيل سيرفع جيل البيانات ويلغي كل الجلسات، وسأعيد تسجيل الدخول.
+            {preview.resetSalesAndOrders
+              ? "أؤكد حذف المبيعات والطلبات وسجلاتها المرتبطة وتعديل المخزون. سأعيد تسجيل الدخول بعد التصفير."
+              : "أفهم أن التفعيل سيرفع جيل البيانات ويلغي كل الجلسات، وسأعيد تسجيل الدخول."}
           </label>
-          <button className="danger" type="button" disabled={props.busy} onClick={props.onActivate}>تفعيل هذه البصمة فقط</button>
+          <button className="danger" type="button" disabled={props.busy} onClick={props.onActivate}>{preview.resetSalesAndOrders ? "تأكيد تصفير المبيعات والطلبات" : "تفعيل هذه البصمة فقط"}</button>
         </div>
       ) : null}
 

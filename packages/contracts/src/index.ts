@@ -1474,6 +1474,7 @@ export type RestoreDifferenceDto = {
 
 export type RestorePreviewDto = {
   id: string;
+  resetSalesAndOrders?: true;
   operationId: string;
   status: RestoreStatus;
   backupId: string;
@@ -1497,6 +1498,7 @@ export type RestorePreviewDto = {
 
 export type RestoreStateDto = {
   currentGeneration: number;
+  canResetSalesAndOrders?: boolean;
   pause: RestorePauseDto | null;
 };
 
@@ -1520,6 +1522,8 @@ export type RestorePreviewRequest = {
   archivePassword: string;
   preRestoreBackupPassword: string;
 };
+
+export type SalesResetPreviewRequest = Pick<RestorePreviewRequest, "operationId" | "preRestoreBackupPassword">;
 
 export type RestoreAcknowledgementRequest = {
   deviceId: string;

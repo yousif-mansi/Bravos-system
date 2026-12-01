@@ -31,6 +31,7 @@ import {
   setVariantLowStockThreshold,
   updateInventorySettings,
 } from "../api.ts";
+import { ProductLabelAction } from "../labels/ProductLabelAction.tsx";
 import { egpInputToPiasters, formatEgpFromPiasters, piastersToEgpInput } from "../money.ts";
 import { EmptyState } from "../ui/EmptyState.tsx";
 import { useRevealFeedback } from "../ui/useRevealFeedback.ts";
@@ -1168,7 +1169,10 @@ export default function ReceivingPage({
                   </select>
                   {product ? <p className="category-path">المسار: {categoryPath(categories, product.category.id) || product.category.nameAr}</p> : null}
                 </div></td>
-                <td dir="ltr">{product?.code ?? "—"}</td>
+                <td>
+                  <bdi>{product?.code ?? "—"}</bdi>
+                  {product ? <ProductLabelAction key={product.id} product={product} /> : null}
+                </td>
                 <td><div className="field">
                   <label className="receiving-visually-hidden" htmlFor={`qty-${line.key}`}>الكمية</label>
                   <input

@@ -35,6 +35,7 @@ services:
       NODE_ENV: production
       PORT: "3010"
       BRAVOS_LISTEN_HOST: 0.0.0.0
+      BRAVOS_PUBLIC_ORDERING_ENABLED: "${BRAVOS_PUBLIC_ORDERING_ENABLED:-true}"
       BRAVOS_PRODUCT_MEDIA_DIR: /var/lib/bravos/media
       BRAVOS_OWNER_RECOVERY_OUTBOX_DIR: /var/lib/bravos/recovery
     volumes:

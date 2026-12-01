@@ -1,5 +1,5 @@
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import type { CashierProductLookupDto, CashierVariantDto, PosPriceSnapshotDto, SaleDto, SalePaymentDto, StockPauseDto, WorkspaceDto } from "@bravos/contracts";
+import type { CashierProductLookupDto, CashierVariantDto, CustomerSummaryDto, PosPriceSnapshotDto, SaleDto, SalePaymentDto, StockPauseDto, WorkspaceDto } from "@bravos/contracts";
 import { RECEIPT_PRINT_REQUESTED, receiptPrintFailureMessage, SaleSummary } from "./SaleSummary.tsx";
 import { ApiError, acceptOfflineSale, completeSale, getStockPause, getWorkspace, lookupCustomer, lookupProductByCode, lookupSaleOperation, prepareSale } from "../api.ts";
 import { egpInputToPiasters, formatEgpFromPiasters } from "../money.ts";
@@ -127,7 +127,11 @@ export default function LookupPage({
   const [browseProducts, setBrowseProducts] = useState<CashierProductLookupDto[]>([]);
   const [browseLoading, setBrowseLoading] = useState(true);
   const [browseMessage, setBrowseMessage] = useState("");
-  const [savedCustomer, setSavedCustomer] = useState<{ displayName: string; normalizedPhone: string } | null>(null);
+  const [customerMatches, setCustomerMatches] = useState<CustomerSummaryDto[]>([]);
+  const [customerSearchMessage, setCustomerSearchMessage] = useState("");
+  const [searchingCustomers, setSearchingCustomers] = useState(false);
+  const customerRequestRef = useRef(0);
+  const customerLookupField = useRef<"name" | "phone">("phone");
   const [cart, setCart] = useState<CartLine[]>([]);
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
@@ -278,6 +282,7 @@ export default function LookupPage({
     browsePendingLocalRef.current = false;
     browseAuthorizationBlockedRef.current = false;
     browseFingerprintRef.current = "";
+    clearCustomerSearch();
     setBrowseMessage("");
     setBrowseProducts([]);
     setProduct(null);
@@ -453,6 +458,7 @@ export default function LookupPage({
       setPendingSale(pending);
       if (stored.payload) {
         frozenPayloadRef.current = stored.payload;
+        clearCustomerSearch();
         setCustomerName(stored.payload.customerName ?? "");
         setCustomerPhone(stored.payload.customerPhone ?? "");
         setCouponCode(stored.payload.couponCode ?? "");
@@ -661,23 +667,45 @@ export default function LookupPage({
     focusScanInput();
   }
 
+  function clearCustomerSearch() {
+    customerRequestRef.current += 1;
+    setCustomerMatches([]);
+    setCustomerSearchMessage("");
+    setSearchingCustomers(false);
+  }
+
   async function findSavedCustomer() {
-    setError("");
-    if (!customerPhone.trim()) {
-      setError("أدخل الهاتف للبحث عن زبون محفوظ.");
+    clearCustomerSearch();
+    const phone = customerPhone.trim();
+    const name = customerName.trim();
+    const byName = name.length > 0 && (customerLookupField.current === "name" || !phone);
+    if (byName ? name.length < 2 : !phone) {
+      setCustomerSearchMessage("أدخل الهاتف أو حرفين على الأقل من اسم الزبون.");
       return;
     }
-    setPending("customer");
+    const request = customerRequestRef.current;
+    const generation = accountGeneration();
+    const stillCurrent = () => browseMountedRef.current && contextRef.current === contextKey
+      && accountGeneration() === generation && customerRequestRef.current === request;
+    setSearchingCustomers(true);
     try {
-      const result = await lookupCustomer({ phone: customerPhone, ...(customerName.trim() ? { name: customerName } : {}) });
-      setSavedCustomer(result.customer);
-      setNotice(result.customer ? `زبون محفوظ: ${result.customer.displayName}` : "لا يوجد زبون محفوظ بهذا الهاتف. البيع المجهول ما زال متاحاً.");
+      const result = await lookupCustomer(byName ? { name } : { phone });
+      if (!stillCurrent()) return;
+      const matches = result.matches ?? (result.customer ? [result.customer] : []);
+      setCustomerMatches(matches);
+      if (!matches.length) setCustomerSearchMessage("لا يوجد زبون محفوظ يطابق البحث.");
     } catch (caught) {
-      setSavedCustomer(null);
-      setError(caught instanceof ApiError ? caught.messageAr : "تعذر البحث عن الزبون.");
+      if (stillCurrent()) setCustomerSearchMessage(caught instanceof ApiError ? caught.messageAr : "تعذر البحث عن الزبون.");
     } finally {
-      setPending("");
+      if (stillCurrent()) setSearchingCustomers(false);
     }
+  }
+
+  function selectSavedCustomer(customer: CustomerSummaryDto) {
+    if (!beginCartRevision()) return;
+    setCustomerName(customer.displayName);
+    setCustomerPhone(customer.normalizedPhone);
+    clearCustomerSearch();
   }
 
   function updateQuantity(key: string, quantity: number) {
@@ -783,6 +811,7 @@ export default function LookupPage({
       replaceCart([]);
       setCustomerName("");
       setCustomerPhone("");
+      clearCustomerSearch();
       setCouponCode("");
       setDiscountEgp("0");
       setDiscountReason("");
@@ -1665,15 +1694,26 @@ export default function LookupPage({
         <div className="pos-checkout-fields">
         <div className="field">
           <label htmlFor="customerName">اسم الزبون (اختياري)</label>
-          <input id="customerName" value={customerName} disabled={formLocked} onChange={(event) => { if (beginCartRevision()) setCustomerName(event.target.value); }} />
+          <input id="customerName" value={customerName} disabled={formLocked} onChange={(event) => { if (beginCartRevision()) { clearCustomerSearch(); customerLookupField.current = "name"; setCustomerName(event.target.value); } }} />
         </div>
         <div className="field">
           <label htmlFor="customerPhone">هاتف الزبون (اختياري)</label>
-          <input id="customerPhone" value={customerPhone} disabled={formLocked} onChange={(event) => { if (beginCartRevision()) { setSavedCustomer(null); setCustomerPhone(event.target.value); } }} />
+          <input id="customerPhone" value={customerPhone} disabled={formLocked} onChange={(event) => { if (beginCartRevision()) { clearCustomerSearch(); customerLookupField.current = "phone"; setCustomerPhone(event.target.value); } }} />
         </div>
         <div className="form-actions">
-          <button type="button" className="secondary" disabled={formLocked || pending === "customer"} onClick={() => void findSavedCustomer()}>{pending === "customer" ? "جارٍ البحث…" : "بحث عن زبون محفوظ"}</button>
-          {savedCustomer ? <button type="button" disabled={formLocked} onClick={() => { if (beginCartRevision()) setCustomerName(savedCustomer.displayName); }}>استخدام الاسم المحفوظ: {savedCustomer.displayName}</button> : null}
+          <button type="button" className="secondary" disabled={formLocked || searchingCustomers} onClick={() => void findSavedCustomer()}>{searchingCustomers ? "جارٍ البحث…" : "بحث عن زبون محفوظ"}</button>
+          {customerSearchMessage ? <p className="muted" role="status">{customerSearchMessage}</p> : null}
+          {customerMatches.length ? (
+            <ul className="pos-customer-matches" aria-label="الزبائن المطابقون">
+              {customerMatches.map((customer) => (
+                <li key={customer.id}>
+                  <button type="button" className="secondary" disabled={formLocked} onClick={() => selectSavedCustomer(customer)}>
+                    {customer.displayName} · <bdi>{customer.normalizedPhone}</bdi>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </div>
         <div className="field">
           <label htmlFor="couponCode">كود الكوبون</label>

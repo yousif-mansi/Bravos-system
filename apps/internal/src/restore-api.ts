@@ -6,6 +6,7 @@ import type {
   RestorePreviewDto,
   RestorePreviewRequest,
   RestoreStateDto,
+  SalesResetPreviewRequest,
 } from "@bravos/contracts";
 import { ApiError, request, type SyncedSaleDto } from "./api.ts";
 
@@ -38,6 +39,10 @@ export function createRestorePreview(input: RestorePreviewRequest, signal?: Abor
     body: JSON.stringify(input),
     ...(signal ? { signal } : {}),
   });
+}
+
+export function createSalesResetPreview(input: SalesResetPreviewRequest) {
+  return request<RestorePreviewDto>("/api/internal/restore/sales-reset", { method: "POST", body: JSON.stringify(input) });
 }
 
 export function acknowledgeRestoreDevice(

@@ -31,7 +31,7 @@ test("customer purchase journey leaves pending stock intact and confirms one bra
   await sizes.locator(`input[value="${regular.id}"]`).check();
   await expect(panel.getByLabel("Quantity")).toHaveAttribute("max", "4");
   await panel.getByLabel("Quantity").fill("5");
-  await expect(panel.getByRole("button", { name: "Add to bag", exact: true })).toBeDisabled();
+  await expect(panel.getByRole("button", { name: "Add to cart", exact: true })).toBeDisabled();
   const excessive = await api<{ error: { code: string } }>(page, STORE, "POST", "/api/public/checkout/quote", {
     deliveryAreaId: areaId, lines: [{ variantId: regular.id, quantity: 5 }],
   }, 409);
@@ -44,12 +44,12 @@ test("customer purchase journey leaves pending stock intact and confirms one bra
   await addSelected(page);
   await page.goto(`${STORE}/products/${emptyProduct.id}`);
   await expect(panel.getByRole("list", { name: "Unavailable size and color pairs" })).toContainText("Unavailable");
-  await expect(panel.getByRole("button", { name: "Add to bag", exact: true })).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: "Add to cart", exact: true })).toHaveCount(0);
   await page.goto(`${STORE}/cart`);
 
   const regularLine = page.locator(".cart-line").filter({ hasText: regular.size.nameAr });
   const premiumLine = page.locator(".cart-line").filter({ hasText: premiumProduct.nameAr });
-  const summary = page.getByRole("complementary", { name: "Bag summary" });
+  const summary = page.getByRole("complementary", { name: "Cart summary" });
   await expect(page.locator(".cart-line")).toHaveCount(2);
   await expect(summary).toContainText(`Estimated total${money(55_000)}`);
   await regularLine.getByRole("button", { name: "Increase quantity" }).click();
@@ -66,7 +66,7 @@ test("customer purchase journey leaves pending stock intact and confirms one bra
   await page.goto(`${STORE}/products/${premiumProduct.id}`);
   await sizes.locator(`input[value="${premium.id}"]`).check();
   await addSelected(page);
-  await panel.getByRole("link", { name: "View bag", exact: true }).click();
+  await panel.getByRole("link", { name: "View cart", exact: true }).click();
   await expect(page.locator(".cart-line")).toHaveCount(2);
   await expect(regularLine.locator("output")).toHaveText("2");
   await expect(premiumLine.locator("output")).toHaveText("1");
@@ -233,8 +233,8 @@ async function seedJourney(page: Page) {
 
 async function addSelected(page: Page) {
   const panel = page.locator(".purchase-panel");
-  await panel.getByRole("button", { name: "Add to bag", exact: true }).click();
-  await expect(panel.getByRole("status")).toContainText("Added to your bag.");
+  await panel.getByRole("button", { name: "Add to cart", exact: true }).click();
+  await expect(panel.getByRole("status")).toContainText("Added to your cart.");
 }
 
 async function expectBranchStock(page: Page, productId: string, premiumProductId: string, branchId: string, quantities: [number, number]) {

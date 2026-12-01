@@ -299,7 +299,7 @@ async function seed(page: Page, alreadySignedIn = false) {
 
 async function addProduct(page: Page, productId: string) {
   await page.goto(`${STORE}/products/${productId}`);
-  await page.getByRole("button", { name: "Add to bag" }).click();
+  await page.getByRole("button", { name: "Add to cart" }).click();
   await expect(page.getByRole("status")).toContainText("Added");
 }
 

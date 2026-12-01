@@ -2,7 +2,7 @@ export type CheckoutErrorContext = "quote" | "submit";
 
 const COPY: Record<string, Record<CheckoutErrorContext, string>> = {
   VALIDATION: {
-    quote: "The price could not be reviewed. Check the delivery area, coupon, and bag, then try again.",
+    quote: "The price could not be reviewed. Check the delivery area, coupon, and cart, then try again.",
     submit: "The order request was not accepted. Check your details and review the price again.",
   },
   UNSUPPORTED_DELIVERY_AREA: {
@@ -10,12 +10,12 @@ const COPY: Record<string, Record<CheckoutErrorContext, string>> = {
     submit: "This delivery area is not available. Choose a supported area, review the price, and place the order request again.",
   },
   VARIANT_NOT_ORDERABLE: {
-    quote: "One of these choices can no longer be ordered. Update the bag, then review the price again.",
-    submit: "One of these choices can no longer be ordered. Update the bag, review the price, and place the order request again.",
+    quote: "One of these choices can no longer be ordered. Update the cart, then review the price again.",
+    submit: "One of these choices can no longer be ordered. Update the cart, review the price, and place the order request again.",
   },
   INSUFFICIENT_STOCK: {
-    quote: "These choices cannot all be supplied together. Update the bag, then review the price again.",
-    submit: "These choices cannot all be supplied together. Update the bag, review the price, and place the order request again.",
+    quote: "These choices cannot all be supplied together. Update the cart, then review the price again.",
+    submit: "These choices cannot all be supplied together. Update the cart, review the price, and place the order request again.",
   },
   QUOTE_STALE: {
     quote: "The price changed while it was being reviewed. Review the current price again.",

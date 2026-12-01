@@ -78,7 +78,7 @@ test("storefront routes load local fonts and media without layout or runtime fai
   });
   const productPage = await page.goto(`${STORE}/products/${product.id}`);
   expect(productPage?.status()).toBe(200);
-  await page.getByRole("button", { name: "Add to bag" }).first().click();
+  await page.getByRole("button", { name: "Add to cart" }).first().click();
   await expect(page.locator(".purchase-panel").getByRole("status")).toContainText("Added");
 
   await page.addInitScript(() => {

@@ -12,8 +12,8 @@ type CartSummaryProps = {
 
 export function CartSummary({ itemCount, merchandiseTotal, checking, canCheckout, onRefresh }: CartSummaryProps) {
   return (
-    <aside className={`cart-summary ${styles.summary}`} aria-label="Bag summary">
-      <h2>Bag summary</h2>
+    <aside className={`cart-summary ${styles.summary}`} aria-label="Cart summary">
+      <h2>Cart summary</h2>
       <dl className={styles.summaryRows}>
         <div><dt>Items</dt><dd>{itemCount}</dd></div>
         <div className={styles.merchandiseTotal}><dt>Estimated total</dt><dd>{formatEgp(merchandiseTotal)}</dd></div>
@@ -28,7 +28,7 @@ export function CartSummary({ itemCount, merchandiseTotal, checking, canCheckout
         {checking ? "Updating products…" : "Refresh product details"}
       </button>
       <Link className={styles.continueShopping} href="/#catalog-title">Continue shopping</Link>
-      <p className={styles.reservationNote}>Items in your bag are not reserved.</p>
+      <p className={styles.reservationNote}>Items in your cart are not reserved.</p>
     </aside>
   );
 }
