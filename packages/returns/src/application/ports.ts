@@ -387,7 +387,7 @@ export type ReturnReportingFact = {
     cashRefundPaidPiasters: number;
     completedAt: Date;
   };
-  lines: Array<{ returnLineId: string; sourceLineId: string; variantId: string; quantity: number; sellableQuantity: number }>;
+  lines: Array<{ returnLineId: string; sourceLineId: string; variantId: string; quantity: number; sellableQuantity: number; recordedPaidPiasters: number }>;
   restorations: Array<{ batchId: string; variantId: string; quantity: number; unitCostPiasters: number }>;
 };
 
@@ -395,6 +395,10 @@ export type ReturnReportingHeader = Pick<ReturnReportingFact,
   "returnId" | "postedAt" | "source" | "channel" | "handlingBranchId">;
 
 export type ReturnReportingFactsReader = {
+  listRefundPaymentsPage(input: {
+    from: Date; to: Date; limit: number; after: { occurredAt: Date; id: string } | null;
+  }): Promise<Array<{ id: string; returnId: string; occurredAt: Date; amountPiasters: number }>>;
+  getPostedSources(returnIds: string[]): Promise<Array<{ returnId: string; source: ReturnSourceKeyDto }>>;
   listPostedHeadersPage(input: {
     from: Date; to: Date; limit: number; after?: { postedAt: Date; id: string } | null;
   }): Promise<ReturnReportingHeader[]>;

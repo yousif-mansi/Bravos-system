@@ -1,4 +1,6 @@
-import { ApiError, managementReportSearchParams, type ManagementReportQuery } from "./api.ts";
+import type { SalesReportQuery } from "@bravos/contracts";
+import { ApiError } from "./api.ts";
+import { salesReportSearchParams } from "./sales-report-api.ts";
 
 export type ReportExportFormat = "pdf" | "xlsx";
 
@@ -7,14 +9,14 @@ export type ReportExportDownload = {
   fileName: string;
 };
 
-export async function getManagementReportExport(
+export async function getSalesReportExport(
   format: ReportExportFormat,
-  query: ManagementReportQuery,
+  query: SalesReportQuery,
   signal?: AbortSignal,
 ): Promise<ReportExportDownload> {
-  const params = managementReportSearchParams(query, false);
+  const params = salesReportSearchParams(query);
   params.set("format", format);
-  const response = await fetch(`/api/internal/reports/management/export?${params.toString()}`, {
+  const response = await fetch(`/api/internal/reports/overview/export?${params.toString()}`, {
     credentials: "include",
     cache: "no-store",
     ...(signal ? { signal } : {}),
@@ -30,7 +32,7 @@ export async function getManagementReportExport(
   if (blob.size === 0) throw new Error("empty-export");
   return {
     blob,
-    fileName: attachmentName(response.headers.get("content-disposition")) ?? `bravos-management-report.${format}`,
+    fileName: attachmentName(response.headers.get("content-disposition")) ?? `bravos-sales-report.${format}`,
   };
 }
 

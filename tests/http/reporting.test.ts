@@ -11,6 +11,7 @@ import { ReportingExportLimitError, ReportingValidationError } from "@bravos/rep
 
 const ORIGIN = "http://127.0.0.1:5173";
 const NOW = new Date("2026-09-16T12:00:00.000Z");
+let reportNow = NOW;
 let cluster: PostgresCluster;
 let built: BuiltApp;
 let branchId = "";
@@ -18,6 +19,7 @@ let branchId = "";
 beforeAll(async () => { cluster = await startPostgresCluster({ port: 55464 }); }, 120_000);
 afterAll(async () => { if (built) await built.close(); await cluster.stop(); });
 beforeEach(async () => {
+  reportNow = NOW;
   if (built) await built.close();
   const database = `bravos_reporting_${crypto.randomUUID().replaceAll("-", "")}`;
   await cluster.createDatabase(database);
@@ -32,7 +34,7 @@ beforeEach(async () => {
     secureCookies: false,
     ownerRecoveryAdapter: "local-outbox",
     ownerRecoveryOutboxDir: await mkdtemp(path.join(tmpdir(), "bravos-reporting-outbox-")),
-    businessClock: () => NOW,
+    businessClock: () => reportNow,
   });
   branchId = (await built.pool.query<{ id: string }>("SELECT id FROM branch WHERE code='abshway'"))
     .rows[0]!.id;
@@ -318,6 +320,93 @@ test("active branches isolate sales, direct details and financial reports in bot
   }
 });
 
+test("sales overview reconciles two branches, apportions partial returns, and dates refunds when paid", async () => {
+  const owner = await signIn("owner", "owner-pass-1");
+  await selectManagerBranch(owner);
+  const fayoum = (await built.pool.query<{ id: string }>("SELECT id FROM branch WHERE code='fayoum'")).rows[0]!.id;
+  const products = await seedProduct(owner);
+  for (const branch of [branchId, fayoum]) {
+    const received = await api(owner, "POST", "/api/internal/receiving/receipts", {
+      operationId: crypto.randomUUID(), branchId: branch, receiptDate: "2026-09-16",
+      lines: [{ variantId: products.first, quantity: 3, unitCostPiasters: 12000 },
+        { variantId: products.second, quantity: 3, unitCostPiasters: 8000 }],
+    });
+    expect(received.status, JSON.stringify(received.body)).toBe(201);
+  }
+  const sale = await api(owner, "POST", "/api/internal/sales", {
+    saleId: crypto.randomUUID(), operationId: crypto.randomUUID(), physicallyCompleted: true,
+    occurredAt: "2026-09-16T09:00:00.000Z", employeeDiscountPiasters: 0,
+    lines: [{ variantId: products.first, quantity: 2 }, { variantId: products.second, quantity: 2 }],
+  });
+  expect(sale.status, JSON.stringify(sale.body)).toBe(201);
+  const source = await api(owner, "GET", `/api/internal/returns/sources?reference=${sale.body.id}`);
+  expect(source.status).toBe(200);
+  const returned = await api(owner, "POST", "/api/internal/returns", {
+    returnId: crypto.randomUUID(), operationId: crypto.randomUUID(), sourceSaleId: sale.body.id,
+    handlingBranchId: fayoum, authorizedRefundPiasters: 35001,
+    lines: source.body[0].lines.map((line: { saleLineId: string }) => ({
+      sourceSaleLineId: line.saleLineId, quantity: 1, sellableQuantity: 1,
+    })),
+  });
+  expect(returned.status, JSON.stringify(returned.body)).toBe(201);
+  const posted = await api(owner, "POST", `/api/internal/returns/${returned.body.id}/post`, {
+    receivedAndInspected: true, expectedRevision: returned.body.revision,
+  });
+  expect(posted.status, JSON.stringify(posted.body)).toBe(201);
+  await expectOk(await api(owner, "POST", "/api/internal/active-branch", { branchId: fayoum }));
+  await completeSale(owner, products.first, "2026-09-16T10:30:00.000Z");
+
+  const path = "/api/internal/reports/overview";
+  const read = async (query = "?period=today") => {
+    const response = await api(owner, "GET", `${path}${query}`);
+    expect(response.status, JSON.stringify(response.body)).toBe(200);
+    return response.body;
+  };
+  const all = await read();
+  expect(all).toMatchObject({ transactions: 2, netSalesPiasters: 94999, unitsSold: 3,
+    refundsPiasters: 0, lowStockCount: 2, scope: { branchId: null, canChooseAll: true } });
+  expect(all.branchSales).toEqual([
+    expect.objectContaining({ id: branchId, transactions: 1, netSalesPiasters: 64999 }),
+    expect.objectContaining({ id: fayoum, transactions: 1, netSalesPiasters: 30000 }),
+  ]);
+  expect(all.products).toMatchObject([
+    { name: "منتج التقرير الأول", units: 2, netSalesPiasters: 68999 },
+    { name: "منتج التقرير الثاني", units: 1, netSalesPiasters: 26000 },
+  ]);
+  expect(all.chart).toHaveLength(24);
+  expect(all.chart.filter((point: { netSalesPiasters: number }) => point.netSalesPiasters !== 0)).toMatchObject([
+    { key: "2026-09-16T09:00:00.000Z", netSalesPiasters: 100000 },
+    { key: "2026-09-16T10:00:00.000Z", netSalesPiasters: 30000 },
+    { key: NOW.toISOString(), netSalesPiasters: -35001 },
+  ]);
+
+  // Pay on a different Cairo day from the return. Financial reporting still attributes
+  // the refund to the original selling branch rather than the branch that accepted the return.
+  reportNow = new Date("2026-09-17T12:00:00.000Z");
+  const paid = await api(owner, "POST", `/api/internal/returns/${returned.body.id}/refund`, {
+    operationId: crypto.randomUUID(), status: "paid", amountPiasters: 35001,
+  });
+  expect(paid.status, JSON.stringify(paid.body)).toBe(201);
+  expect(await read(`?period=today&branchId=${branchId}`)).toMatchObject({ netSalesPiasters: 0, unitsSold: 0,
+    transactions: 0, refundsPiasters: 35001, chart: [] });
+  expect(await read(`?period=today&branchId=${fayoum}`)).toMatchObject({ refundsPiasters: 0 });
+  const week = await read("?period=week");
+  expect(week.period).toEqual({ kind: "week", from: "2026-09-12", to: "2026-09-18" });
+  expect(week.chart).toHaveLength(7);
+  expect((await read("?period=month")).chart).toHaveLength(30);
+  expect((await read("?period=year")).chart).toHaveLength(12);
+  expect(await read("?period=custom&from=2026-09-16&to=2026-09-17")).toMatchObject({
+    netSalesPiasters: 94999, refundsPiasters: 35001,
+  });
+  expect((await api(owner, "GET", `${path}?period=custom&from=2026-09-17&to=2026-09-16`)).status).toBe(400);
+  expect((await api(owner, "GET", `${path}?branchId=33333333-3333-4333-8333-333333333333`)).status).toBe(403);
+  expect((await api(undefined, "GET", path)).status).toBe(401);
+  await createEmployee(owner, "report.overview");
+  const cashier = await signIn("report.overview", "staff-pass-23");
+  expect((await api(cashier, "GET", path)).status).toBe(403);
+  expect((await api(cashier, "GET", `${path}/export?format=pdf`)).status).toBe(403);
+});
+
 test("Cairo day boundaries use occurred time and invalid or unauthenticated report requests fail", async () => {
   const manager = await signIn("owner", "owner-pass-1");
   await expectOk(await api(manager, "POST", "/api/internal/active-branch", { branchId }));
@@ -512,6 +601,9 @@ test("confirmed online orders contribute merchandise and delivery once while pen
     itemsLocatedAndSetAside: true,
   });
   expect(confirmed.status, JSON.stringify(confirmed.body)).toBe(201);
+  const overviewBeforeDelivery = await api(manager, "GET", "/api/internal/reports/overview");
+  expect(overviewBeforeDelivery.status, JSON.stringify(overviewBeforeDelivery.body)).toBe(200);
+  expect(overviewBeforeDelivery.body).toMatchObject({ transactions: 1, netSalesPiasters: 45000, unitsSold: 1 });
   const confirmedReport = await api(manager, "GET", "/api/internal/reports/management?period=today&channel=online");
   expect(confirmedReport.status, JSON.stringify(confirmedReport.body)).toBe(200);
   expect(confirmedReport.body.summary).toMatchObject({
@@ -560,6 +652,8 @@ test("confirmed online orders contribute merchandise and delivery once while pen
     deliveryFailedCount: 0,
   });
   expect(report.body.inventory).toMatchObject({ availableQuantity: 1, availableValuePiasters: 10000, protectedQuantity: 0 });
+  const overviewAfterDelivery = await api(manager, "GET", "/api/internal/reports/overview");
+  expect(overviewAfterDelivery.body).toEqual(overviewBeforeDelivery.body);
   const branchReport = await api(manager, "GET", `/api/internal/reports/management?period=today&channel=online&branchId=${branchId}`);
   expect(branchReport.status, JSON.stringify(branchReport.body)).toBe(200);
   expect(branchReport.body.summary).toMatchObject({ completedCount: 1, grossFinalSalesPiasters: 50000 });

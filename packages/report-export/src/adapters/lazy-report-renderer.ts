@@ -17,6 +17,14 @@ export function createLazyReportRenderer(options?: { arabicFontPath?: string }):
       }
     },
     contentBytes: managementReportContentBytes,
+    async renderOverview(format, report) {
+      if (format === "xlsx") {
+        const { renderSalesOverviewXlsx } = await import("./xlsx-report.ts");
+        return renderSalesOverviewXlsx(report);
+      }
+      const { renderSalesOverviewPdf } = await import("./pdf-report.ts");
+      return renderSalesOverviewPdf(report, options?.arabicFontPath);
+    },
     async render(format, report) {
       if (format === "xlsx") {
         const { renderManagementReportXlsx } = await import("./xlsx-report.ts");

@@ -11,6 +11,7 @@ import type {
   ReturnDto,
   ReturnSourceDto,
   SaleDto,
+  SalesReportOverviewDto,
   SizeDto,
   StaffAccountDto,
   WorkspaceDto,
@@ -166,28 +167,22 @@ test("manager filters a connected report and follows its real sale and Return pr
   });
   expect(correctedExpense.status).toBe(201);
 
-  await page.getByRole("link", { name: "التقارير", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "تقارير الإدارة" })).toBeVisible();
-  await expect(page.getByTestId("report-summary")).toBeVisible();
-
-  const filters = page.getByRole("form", { name: "فلاتر التقارير" });
-  await expect(filters.getByLabel("الفرع")).toHaveValue(branchName);
-  await filters.getByLabel("القناة").selectOption("physical");
-  await expect(filters.locator(`option[value="${employee.body.id}"]`)).toHaveText(employeeName);
-  await filters.getByLabel("الموظف").selectOption(employee.body.id);
-
-  const responsePromise = page.waitForResponse((response) => {
+  const reportRequest = page.waitForResponse((response) => {
     const url = new URL(response.url());
-    return url.pathname === "/api/internal/reports/management"
-      && url.searchParams.get("branchId") === branchId
-      && url.searchParams.get("channel") === "physical"
-      && url.searchParams.get("employeeId") === employee.body.id;
+    return url.pathname === "/api/internal/reports/overview"
+      && url.searchParams.get("period") === "today" && response.status() === 200;
   });
-  await filters.getByRole("button", { name: "عرض التقرير" }).click();
-  const reportResponse = await responsePromise;
-  expect(reportResponse.status()).toBe(200);
-  expect(reportResponse.headers()["cache-control"]).toContain("no-store");
-  const report = await reportResponse.json() as ManagementReportDto;
+  await page.getByRole("link", { name: "التقارير", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "التقارير", exact: true })).toBeVisible();
+  const displayed = await (await reportRequest).json() as SalesReportOverviewDto;
+  const filters = page.getByRole("region", { name: "فلاتر التقارير" });
+  await expect(filters.getByLabel("الفرع")).toHaveValue("");
+  await expect(filters.getByRole("button", { name: "اليوم", exact: true })).toHaveAttribute("aria-pressed", "true");
+
+  const legacyReport = await staffApi<ManagementReportDto>(page, "GET",
+    `/api/internal/reports/management?period=today&branchId=${branchId}&channel=physical&employeeId=${employee.body.id}&detailPageSize=25`);
+  expect(legacyReport.status).toBe(200);
+  const report = legacyReport.body;
 
   expect(report.filters).toEqual({ branchId, channel: "physical", employeeId: employee.body.id });
   expect(report.pageInfo).toMatchObject({
@@ -231,61 +226,43 @@ test("manager filters a connected report and follows its real sale and Return pr
   ]));
 
   const summary = page.getByTestId("report-summary");
-  await expectMetric(summary, "إجمالي القيم النهائية", "450 ج.م.");
-  await expectMetric(summary, "استرداد البضاعة", "280 ج.م.");
-  await expectMetric(summary, "صافي مبيعات البضاعة", "170 ج.م.");
-  await expectMetric(summary, "صافي تكلفة البضاعة المعروفة", "90 ج.م.");
-  await expectMetric(summary, "مجمل ربح البضاعة", "80 ج.م.");
-  await expectMetric(summary, "المصروفات الفعلية", "20 ج.م.");
-  await expectMetric(summary, "ربح التشغيل بعد المصروفات", "60 ج.م.");
+  await expect(summary.locator("dt")).toHaveCount(4);
+  const number = new Intl.NumberFormat("ar-EG");
+  await expectMetric(summary, "صافي المبيعات", `${number.format(displayed.netSalesPiasters / 100)} ج.م.`);
+  await expectMetric(summary, "عمليات البيع", number.format(displayed.transactions));
+  await expectMetric(summary, "القطع المباعة", number.format(displayed.unitsSold));
+  await expectMetric(summary, "المبالغ المستردة", `${number.format(displayed.refundsPiasters / 100)} ج.م.`);
+  await expect(page.locator(".reports-chart-plot")).toHaveCount(1);
+  expect(displayed.chart.reduce((sum, point) => sum + point.netSalesPiasters, 0)).toBe(displayed.netSalesPiasters);
+  expect(displayed.scope.branches).toHaveLength(2);
+  await expect(page.locator(".reports-page table")).toHaveCount(2);
+  const branches = page.getByRole("table", { name: "مبيعات الفروع" });
+  await expect(branches.getByRole("columnheader")).toHaveCount(3);
+  await expect(branches.getByRole("row").filter({ hasText: branchName })).toHaveCount(1);
+  const products = page.getByRole("table", { name: "المنتجات الأكثر مبيعًا" });
+  await expect(products.getByRole("columnheader")).toHaveCount(3);
+  expect(await products.locator("tbody tr").count()).toBeLessThanOrEqual(5);
+  await expect(products.getByRole("row").filter({ hasText: productName }).filter({ hasNotText: `${productName} أقل` })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "عرض المخزون" })).toHaveAttribute("href", "/receiving?tab=low-stock");
 
-  const channelBreakdown = page.getByRole("heading", { name: "حسب القناة" }).locator("..");
-  await expect(channelBreakdown.getByRole("row").filter({ hasText: "الفروع (1)" })).toContainText("170 ج.م.");
-  const branchBreakdown = page.getByRole("heading", { name: "حسب الفرع" }).locator("..");
-  await expect(branchBreakdown.getByRole("row").filter({ hasText: branchName })).toContainText("60 ج.م.");
-  const employeeBreakdown = page.getByRole("heading", { name: "حسب الموظف" }).locator("..");
-  const employeeRow = employeeBreakdown.getByRole("row").filter({ hasText: employeeName });
-  await expect(employeeRow).toContainText("450 ج.م.");
-  await expect(employeeRow).toContainText("50 ج.م.");
-  await expect(employeeRow).toContainText("280 ج.م.");
-  await expect(employeeRow).toContainText("20 ج.م.");
+  for (const width of [1440, 820, 375]) {
+    await page.setViewportSize({ width, height: 900 });
+    const main = page.locator(".reports-page");
+    await expect(main).toHaveAttribute("dir", "rtl");
+    expect(await main.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+    const columns = await summary.evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(" ").length);
+    expect(columns).toBe(width === 375 ? 2 : 4);
+  }
 
-  const saleCard = page.getByTestId("report-sale").filter({
-    has: page.locator(`a[href="/sales?saleId=${saleId}"]`),
+  const branchResponse = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return url.pathname === "/api/internal/reports/overview"
+      && url.searchParams.get("branchId") === branchId && response.ok();
   });
-  await expect(saleCard).toContainText(employeeName);
-  await expect(saleCard).toContainText("الأصلي: 500 ج.م.");
-  await expect(saleCard).toContainText("خصم الموظف: 50 ج.م.");
-  await expect(saleCard).toContainText("النهائي: 450 ج.م.");
-  await expect(saleCard).toContainText("275 ج.م.");
-  await expect(saleCard).toContainText("175 ج.م.");
-  await expect(saleCard).toContainText(discountReason);
-  await expect(saleCard.getByRole("link", { name: "فتح سجل المبيعات" }))
-    .toHaveAttribute("href", `/sales?saleId=${saleId}`);
-
-  const refundCard = page.getByTestId("report-refund").filter({
-    has: page.locator(`a[href="/returns?returnId=${returnId}"]`),
-  });
-  await expect(refundCard).toContainText(`القناة الأصلية: الفروع`);
-  await expect(refundCard).toContainText(`الفرع الأصلي: ${branchName}`);
-  await expect(refundCard).toContainText(`فرع المعالجة: ${branchName}`);
-  await expect(refundCard).toContainText("المعتمد: 280 ج.م.");
-  await expect(refundCard).toContainText("حالة الاسترداد النقدي: مستحق");
-  await expect(refundCard).toContainText("المستحق نقداً: 280 ج.م.");
-  await expect(refundCard).toContainText("المدفوع فعلياً: 0 ج.م.");
-  await expect(refundCard.getByRole("link", { name: "فتح المرتجع" }))
-    .toHaveAttribute("href", `/returns?returnId=${returnId}`);
-  await expect(refundCard.getByRole("link", { name: "فتح البيع الأصلي" }))
-    .toHaveAttribute("href", `/sales?saleId=${saleId}`);
-
-  const expenses = page.getByRole("heading", { name: "المصروفات" }).locator("..");
-  await expect(expenses).toContainText(expenseDescription);
-  await expect(expenses).toContainText("20 ج.م.");
-  await expect(expenses).toContainText(correctionReason);
-  const bestSeller = page.getByTestId("best-sellers").getByRole("listitem").filter({ hasText: productCode }).filter({ hasNotText: `${productCode}-LOW` });
-  await expect(bestSeller).toContainText("وحدات البيع بعد الإلغاء وقبل المرتجعات: 1");
-  await expect(bestSeller).toContainText("مرتجع: 1");
-  await expect(page.getByTestId("inventory-valuation")).toContainText("لقطة إجمالية للمخزون الحالي");
+  await filters.getByLabel("الفرع").selectOption(branchId);
+  const branchReport = await (await branchResponse).json() as SalesReportOverviewDto;
+  expect(branchReport.branchSales.map((row) => row.id)).toEqual([branchId]);
+  await expect(branches.getByRole("row")).toHaveCount(2);
 
   const persistedReportIdentifiers = await page.evaluate(async (needles) => {
     const storageText = (storage: Storage) => Array.from(
@@ -306,54 +283,47 @@ test("manager filters a connected report and follows its real sale and Return pr
   expect(persistedReportIdentifiers).toEqual([]);
 
   let replacementRequestReachedServer = false;
-  await page.route("**/api/internal/reports/management?**", async (route) => {
+  await page.route("**/api/internal/reports/overview?**", async (route) => {
     const realResponse = await route.fetch();
     expect(realResponse.status()).toBe(200);
     replacementRequestReachedServer = true;
     await route.abort("connectionreset");
   }, { times: 1 });
-  await filters.getByLabel("الفترة").selectOption("month");
-  await filters.getByLabel("الشهر").fill(today.slice(0, 7));
-  await filters.getByRole("button", { name: "عرض التقرير" }).click();
+  await filters.getByRole("button", { name: "الشهر", exact: true }).click();
   await expect.poll(() => replacementRequestReachedServer).toBe(true);
   await expect(page.getByRole("alert")).toContainText("تعذر تحميل التقرير");
-  await expect(page.getByTestId("report-summary")).toHaveCount(0);
+  await expect(page.getByTestId("report-summary").locator("dd").first()).toHaveText("—");
 
   const retryResponse = page.waitForResponse((response) => {
     const url = new URL(response.url());
-    return url.pathname === "/api/internal/reports/management"
+    return url.pathname === "/api/internal/reports/overview"
       && url.searchParams.get("period") === "month"
-      && url.searchParams.get("month") === today.slice(0, 7)
       && response.status() === 200;
   });
-  await page.getByRole("button", { name: "إعادة محاولة تحميل التقرير" }).click();
+  await page.getByRole("button", { name: "إعادة المحاولة" }).click();
   const monthResponse = await retryResponse;
-  const monthReport = await monthResponse.json() as ManagementReportDto;
-  expect(monthReport.period).toMatchObject({ kind: "month", fromCairoDate: `${today.slice(0, 7)}-01` });
+  const monthReport = await monthResponse.json() as SalesReportOverviewDto;
+  expect(monthReport.period).toMatchObject({ kind: "month", from: `${today.slice(0, 7)}-01` });
   await expect(page.getByTestId("report-summary")).toBeVisible();
 
   const dayResponse = page.waitForResponse((response) => {
     const url = new URL(response.url());
-    return url.pathname === "/api/internal/reports/management"
-      && url.searchParams.get("period") === "day"
-      && url.searchParams.get("date") === today
+    return url.pathname === "/api/internal/reports/overview"
+      && url.searchParams.get("period") === "custom"
+      && url.searchParams.get("from") === today
+      && url.searchParams.get("to") === today
       && response.status() === 200;
   });
-  await filters.getByLabel("الفترة").selectOption("day");
-  await filters.getByLabel("اليوم").fill(today);
-  await filters.getByRole("button", { name: "عرض التقرير" }).click();
+  await filters.getByRole("button", { name: "فترة مخصصة", exact: true }).click();
   const selectedDayResponse = await dayResponse;
-  expect((await selectedDayResponse.json() as ManagementReportDto).period).toMatchObject({
-    kind: "day",
-    fromCairoDate: today,
-    toCairoDateInclusive: today,
+  expect((await selectedDayResponse.json() as SalesReportOverviewDto).period).toEqual({
+    kind: "custom", from: today, to: today,
   });
-  await expect(page.getByRole("region", { name: "الفترة المعروضة" })).toContainText(today);
-
-  await page.getByTestId("report-sale").filter({
-    has: page.locator(`a[href="/sales?saleId=${saleId}"]`),
-  }).getByRole("link", { name: "فتح سجل المبيعات" }).click();
-  await expect(page).toHaveURL(new RegExp(`/sales\\?saleId=${saleId}$`));
+  await expect(filters.getByLabel("من")).toHaveValue(today);
+  await expect(filters.getByLabel("إلى")).toHaveValue(today);
+  await page.getByRole("link", { name: "عرض المخزون" }).click();
+  await expect(page.getByRole("tab", { name: "المخزون المنخفض" })).toHaveAttribute("aria-selected", "true");
+  await page.goto(`${internalOrigin}/sales?saleId=${saleId}`);
   const saleRow = page.getByTestId("sale-list").getByRole("row").filter({ hasText: sale.body.reference! });
   await expect(saleRow).toContainText(employeeName);
   await expect(saleRow).toContainText("450 ج.م.");
@@ -367,7 +337,7 @@ test("manager filters a connected report and follows its real sale and Return pr
 test("cashier cannot discover or request management reporting", async ({ page }) => {
   let browserReportRequests = 0;
   page.on("request", (request) => {
-    if (new URL(request.url()).pathname === "/api/internal/reports/management") browserReportRequests += 1;
+    if (new URL(request.url()).pathname === "/api/internal/reports/overview") browserReportRequests += 1;
   });
 
   await signIn(page, "cashier", "e2e-cashier-pass");
@@ -468,11 +438,10 @@ test("manager sees accepted opening stock apart from purchases", async ({ page }
   expect(linked.purchases.has(fayoumOpening.id)).toBe(false);
   expect(linked.opening.has(purchase.body.id)).toBe(false);
 
-  const reportResponse = page.waitForResponse((response) => (
-    new URL(response.url()).pathname === "/api/internal/reports/management" && response.status() === 200
-  ));
+  const result = await staffApi<ManagementReportDto>(page, "GET", "/api/internal/reports/management?period=today");
+  expect(result.status).toBe(200);
+  const report = result.body;
   await page.getByRole("link", { name: "التقارير", exact: true }).click();
-  const report = await (await reportResponse).json() as ManagementReportDto;
   expect(report.summary.openingStockCostPiasters).toBe(expectedOpening);
   expect(report.summary.openingStockCostPiasters - baselineOpening).toBe(92_000);
   expect(report.summary.effectiveExpensesPiasters).not.toBe(report.summary.openingStockCostPiasters);
@@ -482,77 +451,8 @@ test("manager sees accepted opening stock apart from purchases", async ({ page }
   expect(report.summary.purchaseCostPiasters).toBe(report.purchases.totalPiasters);
   expect(report.summary.effectiveExpensesPiasters).not.toBe(expectedOpening);
 
-  const opening = page.getByTestId("opening-stock");
-  await expect(opening).toContainText("هذا رصيد بداية الاستيراد لكل الفروع، وليس عملية شراء جديدة ولا مصروفاً تشغيلياً.");
-  await expect(opening).toContainText("لا يتغير بفلتر الفرع أو الموظف أو قناة البيع.");
-  await expect(opening.getByTestId("opening-stock-total")).toHaveText(egp(expectedOpening));
-  await expect(page.getByTestId("report-summary").locator(".report-metric").filter({ hasText: "قيمة المخزون الافتتاحي في الفترة" })).toContainText(egp(expectedOpening));
-  await expect(page.getByText("مخزون افتتاحي").first()).toBeVisible();
-  const purchases = page.getByRole("heading", { name: "المشتريات", exact: true }).locator("..");
-  await expect(purchases).toContainText("المخزون الافتتاحي المستورد ظاهر في قسمه ولا يُحسب هنا.");
-  await expect(purchases.locator(".expense-total")).toHaveText(egp(expectedPurchase));
-  await expect(purchases.locator(".expense-total")).not.toHaveText(egp(expectedOpening));
-  const productName = `قميص افتتاح ${suffix}`;
-  let sawCorrectedOpening = false;
-  let sawFayoumOpening = false;
-  let sawDistinctPurchase = false;
-  for (let step = 0; step < 40; step += 1) {
-    const correctedRow = opening.locator("ul.report-plain-list > li").filter({ hasText: reason });
-    if (await correctedRow.count()) {
-      await expect(correctedRow).toContainText(productName);
-      await expect(correctedRow).toContainText(/(?:^|\D)200 ج\.م\./);
-      sawCorrectedOpening = true;
-    }
-    const fayoumRow = opening.locator("ul.report-plain-list > li").filter({ hasText: productName }).filter({ hasText: /(?:^|\D)720 ج\.م\./ });
-    if (await fayoumRow.count()) {
-      await expect(fayoumRow.first()).toContainText("3 قطعة");
-      sawFayoumOpening = true;
-    }
-    const purchaseRow = purchases.locator("ul.report-plain-list > li").filter({ hasText: productName }).filter({ hasText: /(?:^|\D)75 ج\.م\./ });
-    if (await purchaseRow.count()) {
-      await expect(purchaseRow.first()).toContainText("1 قطعة");
-      sawDistinctPurchase = true;
-    }
-    if (sawCorrectedOpening && sawFayoumOpening && sawDistinctPurchase) break;
-    // Opening stock has no pager. Both detail pagers share one page, so follow only the nav after this section.
-    const next = page.getByTestId("opening-stock")
-      .locator("xpath=following-sibling::nav[@aria-label='صفحات تفاصيل التقرير']")
-      .getByRole("button", { name: "الصفحة التالية" });
-    await expect(next).toHaveCount(1);
-    if (!(await next.isEnabled())) break;
-    const nextReport = page.waitForResponse((response) => (
-      new URL(response.url()).pathname === "/api/internal/reports/management" && response.status() === 200
-    ));
-    await next.click();
-    const nextPage = await (await nextReport).json() as ManagementReportDto;
-    await expect(next.locator("xpath=ancestor::nav[1]"))
-      .toContainText(`صفحة التفاصيل ${nextPage.pageInfo.page} ·`);
-  }
-  expect(sawCorrectedOpening, "corrected opening receipt visible with its reason and 200 EGP cost").toBe(true);
-  expect(sawFayoumOpening, "Fayoum opening receipt visible with its 720 EGP cost").toBe(true);
-  expect(sawDistinctPurchase, "distinct purchase visible with its 75 EGP cost").toBe(true);
-
-  await page.getByTestId("active-branch").click();
-  await page.getByRole("button", { name: fayoum.nameAr, exact: true }).click();
-  await page.getByRole("link", { name: "التقارير", exact: true }).click();
-  const filters = page.getByRole("form", { name: "فلاتر التقارير" });
-  await expect(filters.getByLabel("الفرع")).toHaveValue(fayoum.nameAr);
-  await filters.getByLabel("القناة").selectOption("physical");
-  await expect(filters.locator(`option[value="${workspace.body.staff.id}"]`)).toHaveCount(1);
-  await filters.getByLabel("الموظف").selectOption(workspace.body.staff.id);
-  const filteredResponse = page.waitForResponse((response) => {
-    const url = new URL(response.url());
-    return url.pathname === "/api/internal/reports/management"
-      && url.searchParams.get("branchId") === fayoum.id
-      && url.searchParams.get("employeeId") === workspace.body.staff.id;
-  });
-  await filters.getByRole("button", { name: "عرض التقرير" }).click();
-  const filtered = await (await filteredResponse).json() as ManagementReportDto;
-  expect(filtered.openingStock.totalPiasters).toBe(expectedOpening);
-  expect(filtered.summary.purchaseCostPiasters).toBe(report.summary.purchaseCostPiasters);
-  expect(filtered.summary.purchaseCostPiasters).toBe(expectedPurchase);
-  expect(filtered.summary.openingStockCostPiasters).toBe(expectedOpening);
-  await expect(page.getByTestId("opening-stock-total")).toHaveText(egp(expectedOpening));
+  await expect(page.getByTestId("opening-stock")).toHaveCount(0);
+  await expect(page.locator(".reports-page table")).toHaveCount(2);
 });
 
 function previewErrorDiagnostics(preview: OpeningImportPreviewDto) {
@@ -560,13 +460,6 @@ function previewErrorDiagnostics(preview: OpeningImportPreviewDto) {
     `${error.file}:${error.line}:${error.column ?? ""}:${error.code}:${error.messageAr}`
   ));
   return [`status=${preview.status}`, ...errors].join("\n");
-}
-
-function egp(piasters: number) {
-  const pounds = Math.trunc(piasters / 100);
-  const fraction = Math.abs(piasters % 100);
-  const amount = fraction === 0 ? String(pounds) : `${pounds}.${fraction.toString().padStart(2, "0")}`;
-  return `${amount} ج.م.`;
 }
 
 async function linkedReportReceipts(page: Page, receiptIds: string[]) {
@@ -606,7 +499,7 @@ function openingConfiguration() {
 }
 
 async function expectMetric(container: Locator, label: string, value: string) {
-  await expect(container.locator(".report-metric").filter({ hasText: label })).toContainText(value);
+  await expect(container.locator(":scope > div").filter({ hasText: label })).toContainText(value);
 }
 
 async function signIn(page: Page, username: string, password: string, branchName = "أبشواي") {

@@ -1739,6 +1739,26 @@ export type ReportEmployeeBreakdownDto = {
   effectiveExpensesPiasters: number;
 };
 
+export type SalesReportPeriod = "today" | "week" | "month" | "year" | "custom";
+
+export type SalesReportQuery = { branchId?: string } & (
+  | { period: Exclude<SalesReportPeriod, "custom"> }
+  | { period: "custom"; from: string; to: string }
+);
+
+export type SalesReportOverviewDto = {
+  period: { kind: SalesReportPeriod; from: string; to: string };
+  scope: { branchId: string | null; branches: BranchDto[]; canChooseAll: boolean };
+  netSalesPiasters: number;
+  transactions: number;
+  refundsPiasters: number;
+  unitsSold: number;
+  chart: Array<{ key: string; label: string; netSalesPiasters: number }>;
+  branchSales: Array<{ id: string; name: string; transactions: number; netSalesPiasters: number }>;
+  products: Array<{ id: string; name: string; units: number; netSalesPiasters: number | null }>;
+  lowStockCount: number;
+};
+
 export type ManagementReportDto = {
   period: ManagementReportPeriodDto;
   filters: ManagementReportFiltersDto;

@@ -6,6 +6,36 @@ type Queryable = Pick<Pool, "query"> | PoolClient;
 
 export function createPostgresReturnReportingFactsReader(queryable: Queryable): ReturnReportingFactsReader {
   return {
+    async listRefundPaymentsPage(input) {
+      const result = await queryable.query<{ id: string; return_id: string; occurred_at: Date; amount_piasters: string | number }>(
+        `SELECT * FROM (
+           SELECT 'refund:' || id AS id, return_id, recorded_at AS occurred_at, amount_piasters
+           FROM returns_refund_event
+           WHERE recorded_at >= $1 AND recorded_at < $2 AND amount_piasters > 0
+           UNION ALL
+           SELECT 'exchange:' || id AS id, return_id, completed_at AS occurred_at, cash_refund_paid_piasters AS amount_piasters
+           FROM returns_exchange
+           WHERE completed_at >= $1 AND completed_at < $2 AND cash_refund_paid_piasters > 0
+         ) payment
+         WHERE ($3::timestamptz IS NULL OR (occurred_at,id) < ($3,$4::text))
+         ORDER BY occurred_at DESC,id DESC LIMIT $5`,
+        [input.from, input.to, input.after?.occurredAt ?? null, input.after?.id ?? null, input.limit],
+      );
+      return result.rows.map((row) => ({ id: row.id, returnId: row.return_id, occurredAt: row.occurred_at,
+        amountPiasters: integer(row.amount_piasters) }));
+    },
+    async getPostedSources(returnIds) {
+      if (returnIds.length === 0) return [];
+      const result = await queryable.query<{ id: string; source_sale_id: string | null; source_online_order_id: string | null }>(
+        `SELECT id,source_sale_id,source_online_order_id FROM returns_return WHERE status='posted' AND id=ANY($1::uuid[])`,
+        [returnIds],
+      );
+      return result.rows.map((row) => ({
+        returnId: row.id,
+        source: row.source_sale_id ? { kind: "physical_sale", id: row.source_sale_id }
+          : { kind: "delivered_online_order", id: required(row.source_online_order_id) },
+      }));
+    },
     async listPostedHeadersPage(input) {
       const result = await queryable.query<{
         id: string; posted_at: Date; source_sale_id: string | null;
@@ -55,10 +85,10 @@ export function createPostgresReturnReportingFactsReader(queryable: Queryable): 
       const [lines, restorations, refundEvents] = await Promise.all([
         queryable.query<{
           id: string; return_id: string; source_line_id: string; source_variant_id: string;
-          quantity: number; sellable_quantity: number;
+          quantity: number; sellable_quantity: number; suggested_refund_piasters: number | string;
         }>(
           `SELECT id,return_id,COALESCE(source_sale_line_id,source_online_order_line_id) AS source_line_id,
-                  source_variant_id,quantity,sellable_quantity
+                  source_variant_id,quantity,sellable_quantity,suggested_refund_piasters
            FROM returns_return_line WHERE return_id=ANY($1::uuid[])
            ORDER BY return_id,line_index`,
           [ids],
@@ -119,6 +149,7 @@ export function createPostgresReturnReportingFactsReader(queryable: Queryable): 
             variantId: line.source_variant_id,
             quantity: line.quantity,
             sellableQuantity: line.sellable_quantity,
+            recordedPaidPiasters: integer(line.suggested_refund_piasters),
           })),
           restorations: (restorationsByReturn.get(row.id) ?? []).map((restoration) => ({
             batchId: restoration.batch_id,

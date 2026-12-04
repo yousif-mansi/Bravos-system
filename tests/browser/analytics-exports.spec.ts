@@ -136,45 +136,27 @@ test("manager downloads PDF and Excel from the exact applied report filters", as
   const workspace = await staffApi(page, "GET", "/api/internal/workspace");
   expect(workspace.status).toBe(200);
   const branchId = workspace.body.activeBranch.id as string;
-  const employeeId = workspace.body.staff.id as string;
-  const product = await seedProduct(page, `EXPORT-${crypto.randomUUID().slice(0, 8)}`, 26);
-  for (let index = 0; index < 26; index += 1) {
-    const sale = await completePhysicalSale(page, product.variantId);
-    expect(sale.status).toBe(201);
-  }
+  const product = await seedProduct(page, `EXPORT-${crypto.randomUUID().slice(0, 8)}`, 2);
+  const sale = await completePhysicalSale(page, product.variantId);
+  expect(sale.status).toBe(201);
 
   await page.getByRole("link", { name: "التقارير", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "تقارير الإدارة" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "التقارير", exact: true })).toBeVisible();
 
   const day = cairoDate();
-  await page.getByLabel("الفترة", { exact: true }).selectOption("day");
-  await page.getByLabel("اليوم", { exact: true }).fill(day);
-  await page.getByLabel("الفرع", { exact: true }).selectOption(branchId);
-  await page.getByLabel("القناة", { exact: true }).selectOption("physical");
-  await page.getByLabel("الموظف", { exact: true }).selectOption(employeeId);
   const reportResponse = page.waitForResponse((response) => {
     const url = new URL(response.url());
-    return url.pathname === "/api/internal/reports/management"
-      && url.searchParams.get("period") === "day"
-      && url.searchParams.get("date") === day
-      && url.searchParams.get("branchId") === branchId
-      && url.searchParams.get("channel") === "physical"
-      && url.searchParams.get("employeeId") === employeeId
-      && url.searchParams.get("detailPage") === "1";
+    return url.pathname === "/api/internal/reports/overview"
+      && url.searchParams.get("period") === "custom"
+      && url.searchParams.get("from") === day && url.searchParams.get("to") === day
+      && url.searchParams.get("branchId") === branchId;
   });
-  await page.getByRole("button", { name: "عرض التقرير" }).click();
+  await page.getByLabel("الفرع", { exact: true }).selectOption(branchId);
+  await page.getByRole("button", { name: "فترة مخصصة", exact: true }).click();
   expect((await reportResponse).status()).toBe(200);
+  await page.getByText("تصدير", { exact: true }).click();
 
-  const secondPageResponse = page.waitForResponse((response) => {
-    const url = new URL(response.url());
-    return url.pathname === "/api/internal/reports/management"
-      && url.searchParams.get("detailPage") === "2";
-  });
-  await page.getByRole("button", { name: "الصفحة التالية" }).first().click();
-  expect((await secondPageResponse).status()).toBe(200);
-  await expect(page.getByText(/صفحة التفاصيل 2/).first()).toBeVisible();
-
-  const appliedFilters = { period: "day", date: day, branchId, channel: "physical", employeeId };
+  const appliedFilters = { period: "custom", from: day, to: day, branchId };
   const pdf = await downloadReport(page, "تنزيل PDF", "pdf", appliedFilters);
   expect(pdf.suggestedFilename()).toMatch(/\.pdf$/i);
   await expectUsableDownload(pdf);
@@ -213,11 +195,11 @@ test("late analytics and export responses cannot cross an account sign-out", asy
 
   await signIn(page, "owner", "e2e-owner-pass");
   await page.getByRole("link", { name: "التقارير", exact: true }).click();
-  await expect(page.getByRole("button", { name: "تنزيل PDF" })).toBeVisible();
+  await page.getByText("تصدير", { exact: true }).click();
   const exportGate = gate();
   let exportBackendReady: (() => void) | undefined;
   const exportReady = new Promise<void>((resolve) => { exportBackendReady = resolve; });
-  await page.route("**/api/internal/reports/management/export?*", async (route) => {
+  await page.route("**/api/internal/reports/overview/export?*", async (route) => {
     const response = await route.fetch();
     exportBackendReady?.();
     await exportGate.wait;
@@ -248,7 +230,7 @@ async function downloadReport(
 ) {
   const responsePromise = page.waitForResponse((response) => {
     const url = new URL(response.url());
-    return url.pathname === "/api/internal/reports/management/export"
+    return url.pathname === "/api/internal/reports/overview/export"
       && url.searchParams.get("format") === format;
   });
   const downloadPromise = page.waitForEvent("download");

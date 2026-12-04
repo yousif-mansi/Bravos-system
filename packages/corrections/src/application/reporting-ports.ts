@@ -56,5 +56,9 @@ export type ReturnCorrectionReportingFact = {
 };
 
 export type ReturnCorrectionReportingReader = {
+  listRefundPaymentsPage(input: {
+    from: Date; to: Date; limit: number; after: { occurredAt: Date; id: string } | null;
+  }): Promise<Array<{ id: string; returnId: string; occurredAt: Date; amountPiasters: number }>>;
+  listOnlinePaidValues(correctionIds: string[]): Promise<Array<{ correctionId: string; returnLineId: string; paidPiasters: number }>>;
   listEffectiveFacts(returnIds: string[]): Promise<ReturnCorrectionReportingFact[]>;
 };

@@ -1,5 +1,5 @@
 import type {
-  BranchDto, ManagementReportDto, ManagementReportFiltersDto, ReportBestSellerDto,
+  BranchDto, ManagementReportDto, ManagementReportFiltersDto, ReportBestSellerDto, SalesReportOverviewDto,
   ReportBranchBreakdownDto, ReportChannelBreakdownDto, ReportCompletedSaleDto,
   ReportEmployeeBreakdownDto, ReportExpenseDto, ReportPurchaseReceiptDto,
   ReportRefundDto, VariantIdentityDto,
@@ -11,7 +11,8 @@ import type { ReturnReportingFact, ReturnReportingHeader } from "@bravos/returns
 import type { SaleRecord } from "@bravos/sales";
 import { checkedAdd, checkedMultiply, checkedSubtract, checkedSum } from "../domain/arithmetic.ts";
 import { ReportingExportLimitError, ReportingPayloadLimitError, ReportingValidationError } from "../domain/errors.ts";
-import { parseReportingPeriod } from "../domain/period.ts";
+import { parseReportingPeriod, parseSalesReportWindow } from "../domain/period.ts";
+import { createSalesOverview } from "../domain/sales-overview.ts";
 import type { ReportingActorPort, ReportingReadContext, ReportingReadUnitOfWork, ReportingServices, VerifiedAuth } from "./ports.ts";
 
 const HTTP_PAGE_SIZE = 50;
@@ -21,8 +22,9 @@ const READ_PAGE_SIZE = 500;
 const HTTP_RETAINED_DETAIL_BYTES = 2 * 1024 * 1024;
 const EXPORT_RETAINED_DETAIL_BYTES = 32 * 1024 * 1024;
 type DetailPage = { page: number; pageSize: number; exportMode: boolean };
-type ComposedReturn = { dto: ReportRefundDto; lines: Array<{ variantId: string; quantity: number }> };
+type ComposedReturn = { dto: ReportRefundDto; lines: Array<{ variantId: string; quantity: number; paidPiasters: number | null }> };
 type Period = ReturnType<typeof parseReportingPeriod>;
+type TimeWindow = Pick<Period, "from" | "to">;
 type SaleAttribution = Awaited<ReturnType<ReportingReadContext["sales"]["getCompletedAttributionsByIds"]>>[number];
 type FinancialAccumulator = {
   completedCount: number; grossFinal: number; grossMerchandise: number; deliveryCharges: number;
@@ -56,6 +58,59 @@ export function createReportingServices(input: {
     return input.uow.run((context) => buildReport(context, branches, staff, period, filters, page));
   };
   return {
+    async getSalesOverview(auth, rawQuery) {
+      const actor = await requireReportManager(input.actors, auth);
+      const activeBranchId = await input.actors.getSessionBranch(auth!.sessionId);
+      if (!activeBranchId || !canUseBranch(actor, activeBranchId)) throw new ForbiddenError();
+      const query = object(rawQuery);
+      const window = parseSalesReportWindow(query, now());
+      const requested = optional(query.branchId);
+      if (requested && !uuid(requested)) throw new ReportingValidationError("فرع التقرير غير صالح.");
+      const allBranches = await input.actors.listBranches();
+      const branches = allBranches.filter((branch) => canUseBranch(actor, branch.id) && (actor.isOwner || branch.id === activeBranchId));
+      const branchId = requested ?? (actor.isOwner ? null : activeBranchId);
+      if (branchId && !branches.some((branch) => branch.id === branchId)) throw new ForbiddenError();
+      return input.uow.run(async (context): Promise<SalesReportOverviewDto> => {
+        const filters: ManagementReportFiltersDto = { branchId, channel: "all", employeeId: null };
+        const selected = branches.filter((branch) => !branchId || branch.id === branchId);
+        const selectedIds = new Set(selected.map((branch) => branch.id));
+        const registered = new Map(allBranches.map((branch) => [branch.id, branch]));
+        const overview = createSalesOverview(window, selected);
+        // This view uses the same recognized sale/return facts as the management report.
+        // Branch scope is checked again for every fact when the owner requests a combined view.
+        const staff = new Map<string, { id: string; displayName: string }>();
+        const physical = physicalDetailStream(context, window, filters, registered, staff, true);
+        const online = onlineDetailStream(context, window, branchId, registered, true);
+        for await (const sale of mergeCompleted(physical, online)) {
+          if (!sale.branch || !selectedIds.has(sale.branch.id) || sale.effectiveStatus !== "active") continue;
+          overview.record({ kind: "sale", branchId: sale.branch.id, at: sale.occurredAt, amount: sale.effectiveMerchandisePiasters,
+            lines: sale.lines.map((line) => ({ id: line.productId, name: line.productNameAr, quantity: line.quantity, paidPiasters: line.paidPiasters })) });
+        }
+        for await (const reversal of onlineRevenueReversalStream(context, window, branchId)) {
+          if (!reversal.branchId || !selectedIds.has(reversal.branchId)) continue;
+          overview.record({ kind: "reversal", branchId: reversal.branchId, at: reversal.occurredAt,
+            amount: reversal.quote.merchandiseTotalPiasters,
+            lines: reversal.productQuantities.map((line) => ({ id: line.productId, name: line.productNameAr,
+              quantity: line.quantity, paidPiasters: line.paidPiasters })) });
+        }
+        for await (const { value, identities } of returnDetailStream(context, window, filters, staff, true)) {
+          const refund = value.dto;
+          if (refund.effectiveStatus !== "active" || !refund.originalBranchId || !selectedIds.has(refund.originalBranchId)) continue;
+          overview.record({ kind: "return", branchId: refund.originalBranchId, at: refund.postedAt,
+            amount: refund.authorizedRefund.merchandisePiasters, lines: value.lines.map((line) => {
+              const identity = required(identities.get(line.variantId), "بيانات المنتج غير موجودة.");
+              return { id: identity.product.id, name: identity.product.nameAr, quantity: line.quantity, paidPiasters: line.paidPiasters };
+            }) });
+        }
+        const [stock, refundsPiasters] = await Promise.all([
+          lowStockSnapshot(context, branchId), refundPaymentsInWindow(context, window, selectedIds),
+        ]);
+        return { ...overview.result(), refundsPiasters, period: { kind: window.kind,
+          from: window.fromCairoDate, to: window.toCairoDateInclusive },
+          scope: { branchId, branches, canChooseAll: actor.isOwner },
+          lowStockCount: new Set(stock.filter((item) => selectedIds.has(item.branchId)).map((item) => item.variant.product.id)).size };
+      });
+    },
     getManagementReport(auth, rawQuery) {
       const query = object(rawQuery);
       return execute(auth, query, parseDetailPage(query));
@@ -219,7 +274,7 @@ function matchesReturnHeader(header: ReturnReportingHeader, filters: ManagementR
 }
 
 async function* physicalDetailStream(
-  context: ReportingReadContext, period: Period, filters: ManagementReportFiltersDto,
+  context: ReportingReadContext, period: TimeWindow, filters: ManagementReportFiltersDto,
   branches: Map<string, BranchDto>, staff: Map<string, { id: string; displayName: string }>, enabled: boolean,
 ): AsyncGenerator<ReportCompletedSaleDto> {
   if (!enabled) return;
@@ -251,7 +306,7 @@ async function* physicalDetailStream(
   }
 }
 
-async function* onlineDetailStream(context: ReportingReadContext, period: Period, branchId: string | null,
+async function* onlineDetailStream(context: ReportingReadContext, period: TimeWindow, branchId: string | null,
   branches: Map<string, BranchDto>, enabled: boolean): AsyncGenerator<ReportCompletedSaleDto> {
   if (!enabled) return;
   let after: { occurredAt: Date; id: string } | null = null;
@@ -275,12 +330,13 @@ type OnlineRevenueReversal = {
   quote: Awaited<ReturnType<ReportingReadContext["orders"]["listRevenueReversalsPage"]>>[number]["confirmedQuote"];
   branchId: string | null;
   restoredCostPiasters: number;
-  productQuantities: Array<{ productId: string; productCode: string; productNameAr: string; quantity: number }>;
+  occurredAt: string;
+  productQuantities: Array<{ productId: string; productCode: string; productNameAr: string; quantity: number; paidPiasters: number }>;
 };
 
 type OnlineCostRestoration = { branchId: string | null; restoredCostPiasters: number };
 
-async function* onlineRevenueReversalStream(context: ReportingReadContext, period: Period,
+async function* onlineRevenueReversalStream(context: ReportingReadContext, period: TimeWindow,
   branchId: string | null): AsyncGenerator<OnlineRevenueReversal> {
   let after: { occurredAt: Date; id: string } | null = null;
   while (true) {
@@ -296,11 +352,11 @@ async function* onlineRevenueReversalStream(context: ReportingReadContext, perio
     for (const event of events) {
       const restoredCostPiasters = event.eventType === "cancelled_before_shipment"
         ? restoredCosts.get(event.operationId) ?? 0 : 0;
-      yield { quote: event.confirmedQuote, branchId: event.fulfillmentBranchId, restoredCostPiasters,
+      yield { quote: event.confirmedQuote, branchId: event.fulfillmentBranchId, restoredCostPiasters, occurredAt: event.occurredAt.toISOString(),
         productQuantities: event.confirmedQuote.lines.map((line) => {
           const identity = required(identityById.get(line.variantId), "بيانات المنتج غير موجودة.");
           return { productId: identity.product.id, productCode: identity.product.code,
-            productNameAr: identity.product.nameAr, quantity: line.quantity };
+            productNameAr: identity.product.nameAr, quantity: line.quantity, paidPiasters: line.merchandiseTotalPiasters };
         }) };
     }
     const last = events.at(-1)!;
@@ -347,8 +403,8 @@ function detailAfter(left: ReportCompletedSaleDto, right: ReportCompletedSaleDto
 }
 
 async function* returnDetailStream(
-  context: ReportingReadContext, period: Period, filters: ManagementReportFiltersDto,
-  staff: Map<string, { id: string; displayName: string }>,
+  context: ReportingReadContext, period: TimeWindow, filters: ManagementReportFiltersDto,
+  staff: Map<string, { id: string; displayName: string }>, includePaidValues = false,
 ): AsyncGenerator<{ value: ComposedReturn; sourceSale: SaleAttribution | undefined; identities: Map<string, VariantIdentityDto> }> {
   let after: { postedAt: Date; id: string } | null = null;
   while (true) {
@@ -369,22 +425,58 @@ async function* returnDetailStream(
       ...facts.flatMap((fact) => fact.restorations.map((row) => row.batchId)),
       ...corrections.flatMap((fact) => fact.merchandise.map((row) => row.batchId)),
     ]);
-    const [batchRows, identities] = await Promise.all([
+    const onlineCorrectionIds = includePaidValues ? facts.flatMap((fact) => {
+      const correction = correctionById.get(fact.returnId);
+      const latest = correction?.changes.at(-1);
+      return fact.channel === "online" && correction?.status === "active" && latest ? [latest.id] : [];
+    }) : [];
+    const [batchRows, identities, correctedPaid] = await Promise.all([
       context.inventory.getBatchStates(batchIds),
       context.catalog.getVariants(unique(facts.flatMap((fact) => fact.lines.map((line) => line.variantId)))),
+      onlineCorrectionIds.length ? context.returnCorrections.listOnlinePaidValues(onlineCorrectionIds) : Promise.resolve([]),
     ]);
+    const paidByCorrection = group(correctedPaid, (row) => row.correctionId);
     const batchById = new Map(batchRows.map((batch) => [batch.id, batch]));
     const identityById = new Map(identities.map((identity) => [identity.id, identity]));
     for (const fact of facts) {
       if (!matchesReturnHeader(fact, filters, saleById, onlineBranches)) continue;
-      yield { value: composeReturn(fact, correctionById.get(fact.returnId), saleById, staff, batchById,
-        onlineBranches.get(fact.source.id) ?? null),
+      const correction = correctionById.get(fact.returnId);
+      const correctedValues = paidByCorrection.get(correction?.changes.at(-1)?.id ?? "") ?? [];
+      yield { value: composeReturn(fact, correction, saleById, staff, batchById,
+        onlineBranches.get(fact.source.id) ?? null, correctedValues),
         sourceSale: fact.source.kind === "physical_sale" ? saleById.get(fact.source.id) : undefined,
         identities: identityById };
     }
     const last = facts.at(-1)!;
     after = { postedAt: last.postedAt, id: last.returnId };
   }
+}
+
+async function refundPaymentsInWindow(context: ReportingReadContext, window: TimeWindow, branchIds: Set<string>) {
+  type PaymentsReader = Pick<ReportingReadContext["returns"], "listRefundPaymentsPage">;
+  async function totalFor(reader: PaymentsReader) {
+    let total = 0;
+    let after: { occurredAt: Date; id: string } | null = null;
+    while (true) {
+      const rows = await reader.listRefundPaymentsPage({ ...window, after, limit: READ_PAGE_SIZE });
+      if (rows.length === 0) return total;
+      const sources = await context.returns.getPostedSources(unique(rows.map((row) => row.returnId)));
+      const [sales, orders] = await Promise.all([
+        context.sales.getCompletedAttributionsByIds(unique(sources.filter((row) => row.source.kind === "physical_sale").map((row) => row.source.id))),
+        context.orders.getFulfillmentBranchesByOrderIds(unique(sources.filter((row) => row.source.kind === "delivered_online_order").map((row) => row.source.id))),
+      ]);
+      const physical = new Map(sales.map((sale) => [sale.id, sale.branchId]));
+      const eligible = new Set(sources.filter(({ source }) => {
+        const id = (source.kind === "physical_sale" ? physical : orders).get(source.id);
+        return id !== undefined && branchIds.has(id);
+      }).map((source) => source.returnId));
+      total = checkedAdd(total, checkedSum(rows, (row) => eligible.has(row.returnId) ? row.amountPiasters : 0));
+      const last = rows.at(-1)!;
+      after = { id: last.id, occurredAt: last.occurredAt };
+    }
+  }
+  const [refunds, corrections] = await Promise.all([totalFor(context.returns), totalFor(context.returnCorrections)]);
+  return checkedAdd(refunds, corrections);
 }
 
 async function* classifiedReceiptStream(
@@ -713,15 +805,20 @@ function composeReturn(
   base: ReturnReportingFact, correction: ReturnCorrectionReportingFact | undefined,
   sales: Map<string, SaleAttribution>, staff: Map<string, { id: string; displayName: string }>,
   batches: Map<string, BatchRecord>, onlineBranchId: string | null,
+  correctedValues: Array<{ returnLineId: string; paidPiasters: number }>,
 ): ComposedReturn {
   const status = correction?.status ?? "active";
   const authorizedRefund = status === "cancelled"
     ? { merchandisePiasters: 0, checkoutChargePiasters: 0, totalPiasters: 0 }
     : correction?.effectiveRefund ?? base.authorizedRefund;
   const effectiveLineById = new Map((correction?.effectiveLines ?? []).map((line) => [line.returnLineId, line]));
+  const paidByLine = new Map(correctedValues.map((value) => [value.returnLineId, value.paidPiasters]));
   const lines = status === "cancelled" ? [] : base.lines.map((line) => {
-    const effective = effectiveLineById.get(line.returnLineId);
-    return { variantId: line.variantId, quantity: effective?.quantity ?? line.quantity };
+    const quantity = effectiveLineById.get(line.returnLineId)?.quantity ?? line.quantity;
+    // Physical corrections store the new quantity without retaining a revised paid value.
+    const paidPiasters = quantity === 0 ? 0 : paidByLine.get(line.returnLineId)
+      ?? (quantity === line.quantity ? line.recordedPaidPiasters : null);
+    return { variantId: line.variantId, quantity, paidPiasters };
   });
   const restorationByBatch = new Map<string, { batchId: string; variantId: string; quantity: number }>();
   for (const restoration of base.restorations) restorationByBatch.set(restoration.batchId,
@@ -827,11 +924,17 @@ function retainedDetailBudget(limitBytes: number) {
   } };
 }
 
-async function reportBranch(actors: ReportingActorPort, auth: VerifiedAuth | null) {
+async function requireReportManager(actors: ReportingActorPort, auth: VerifiedAuth | null) {
   if (!auth) throw new UnauthenticatedError();
   const actor = await actors.getStaff(auth.staffId);
   if (!actor || actor.disabled) throw new UnauthenticatedError();
   if (!isManager(actor)) throw new ForbiddenError();
+  return actor;
+}
+
+async function reportBranch(actors: ReportingActorPort, auth: VerifiedAuth | null) {
+  if (!auth) throw new UnauthenticatedError();
+  const actor = await requireReportManager(actors, auth);
   const branchId = await actors.getSessionBranch(auth.sessionId);
   if (branchId && !canUseBranch(actor, branchId)) throw new ForbiddenError();
   return branchId;

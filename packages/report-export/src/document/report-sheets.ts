@@ -1,4 +1,4 @@
-import type { ManagementReportDto } from "@bravos/contracts";
+import type { ManagementReportDto, SalesReportOverviewDto } from "@bravos/contracts";
 
 export type ReportCell = string | number | null;
 export type ReportSheet = { nameAr: string; columnsAr: string[]; rows: ReportCell[][] };
@@ -84,6 +84,34 @@ export function isPoundLabel(label: string | null | undefined): boolean {
 
 export function displayNullCell(label: string | null | undefined): string {
   return typeof label === "string" && label.includes("ربح") ? "غير مكتمل — توجد تكلفة غير معروفة" : "غير متاح";
+}
+
+export function salesOverviewSheets(report: SalesReportOverviewDto): ReportSheet[] {
+  const amount = (piasters: number | null) => piasters === null ? null : piasters / 100;
+  const money = "صافي المبيعات (ج.م)";
+  return [
+    { nameAr: "الملخص", columnsAr: ["البيان", "القيمة"], rows: [
+      ["بداية الفترة", report.period.from],
+      ["نهاية الفترة", report.period.to],
+      ["الفرع", salesOverviewBranchLabel(report)],
+      [money, amount(report.netSalesPiasters)],
+      ["عمليات البيع", report.transactions],
+      ["المبالغ المستردة (ج.م)", amount(report.refundsPiasters)],
+      ["القطع المباعة", report.unitsSold],
+      ["المنتجات منخفضة المخزون", report.lowStockCount],
+    ] },
+    { nameAr: "حركة المبيعات", columnsAr: ["الفترة", money],
+      rows: report.chart.map((point) => [point.label, amount(point.netSalesPiasters)]) },
+    { nameAr: "مبيعات الفروع", columnsAr: ["الفرع", "العمليات", money],
+      rows: report.branchSales.map((row) => [row.name, row.transactions, amount(row.netSalesPiasters)]) },
+    { nameAr: "المنتجات الأكثر مبيعًا", columnsAr: ["المنتج", "القطع المباعة", money],
+      rows: report.products.map((row) => [row.name, row.units, amount(row.netSalesPiasters)]) },
+  ];
+}
+
+export function salesOverviewBranchLabel(report: SalesReportOverviewDto) {
+  return report.scope.branchId === null ? "كل الفروع"
+    : report.scope.branches.find((branch) => branch.id === report.scope.branchId)?.nameAr ?? "الفرع";
 }
 
 export function managementReportSheets(report: ManagementReportDto): ReportSheet[] {

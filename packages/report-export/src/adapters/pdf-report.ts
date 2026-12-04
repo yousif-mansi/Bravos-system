@@ -1,24 +1,40 @@
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import type { ManagementReportDto } from "@bravos/contracts";
+import type { ManagementReportDto, SalesReportOverviewDto } from "@bravos/contracts";
 import type { RenderedReport } from "../application/ports.ts";
 import {
   displayNullCell,
   isPoundLabel,
   managementReportPresentation,
   managementReportSheets,
+  salesOverviewBranchLabel,
+  salesOverviewSheets,
   type ReportCell,
+  type ReportSheet,
 } from "../document/report-sheets.ts";
 
 const SOURCE_FONT_PATH = fileURLToPath(new URL("../../assets/Cairo-Regular.ttf", import.meta.url));
 const BUNDLED_FONT_PATH = fileURLToPath(new URL("./assets/Cairo-Regular.ttf", import.meta.url));
 const COMPACT_SHEETS = new Set(["الملخص", "المخزون", "الطلبات التشغيلية"]);
 
-export async function renderManagementReportPdf(
+export function renderManagementReportPdf(
   report: ManagementReportDto,
   arabicFontPath = defaultArabicFontPath(),
 ): Promise<RenderedReport> {
   const presentation = managementReportPresentation(report);
+  return renderSheetsPdf(managementReportSheets(report), "تقرير الإدارة - برافوس",
+    `الفترة: ${presentation.periodAr} (${report.period.fromCairoDate} إلى ${report.period.toCairoDateInclusive}) | القناة: ${presentation.channelAr} | الفرع: ${pdfCell(presentation.branchAr)} | الموظف: ${pdfCell(presentation.employeeAr)}`, arabicFontPath);
+}
+
+export function renderSalesOverviewPdf(
+  report: SalesReportOverviewDto,
+  arabicFontPath = defaultArabicFontPath(),
+): Promise<RenderedReport> {
+  return renderSheetsPdf(salesOverviewSheets(report), "تقرير المبيعات - برافوس",
+    `الفترة: ${report.period.from} إلى ${report.period.to} | الفرع: ${pdfCell(salesOverviewBranchLabel(report))}`, arabicFontPath);
+}
+
+async function renderSheetsPdf(sheets: ReportSheet[], title: string, subtitle: string, arabicFontPath: string): Promise<RenderedReport> {
   const [React, renderer] = await Promise.all([import("react"), import("@react-pdf/renderer")]);
   renderer.Font.register({ family: "BravosArabic", src: arabicFontPath });
   renderer.Font.registerHyphenationCallback((word) => [word]);
@@ -37,17 +53,17 @@ export async function renderManagementReportPdf(
   });
   const element = React.createElement(
     renderer.Document,
-    { title: "تقرير الإدارة - برافوس", author: "BRAVOS", language: "ar" },
+    { title, author: "BRAVOS", language: "ar" },
     React.createElement(
       renderer.Page,
       { size: "A4", orientation: "landscape", style: styles.page, wrap: true },
-      React.createElement(renderer.Text, { style: styles.title }, "تقرير الإدارة - برافوس"),
+      React.createElement(renderer.Text, { style: styles.title }, title),
       React.createElement(
         renderer.Text,
         { style: styles.subtitle },
-        `الفترة: ${presentation.periodAr} (${report.period.fromCairoDate} إلى ${report.period.toCairoDateInclusive}) | القناة: ${presentation.channelAr} | الفرع: ${pdfCell(presentation.branchAr)} | الموظف: ${pdfCell(presentation.employeeAr)}`,
+        subtitle,
       ),
-      ...managementReportSheets(report).map((sheet, sheetIndex) =>
+      ...sheets.map((sheet, sheetIndex) =>
         React.createElement(
           renderer.View,
           { key: `${sheetIndex}-${sheet.nameAr}`, style: styles.section },

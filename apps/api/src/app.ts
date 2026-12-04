@@ -762,6 +762,22 @@ async function registerRoutes(
     return handle(reply, async () => analytics.summary(await verifiedAuth(identity, request), request.query));
   });
 
+  app.get("/api/internal/reports/overview", async (request, reply) => {
+    reply.header("cache-control", "no-store");
+    return handle(reply, async () => reporting.getSalesOverview(await verifiedAuth(identity, request), request.query));
+  });
+
+  app.get("/api/internal/reports/overview/export", async (request, reply) => {
+    reply.header("cache-control", "no-store");
+    reply.header("x-content-type-options", "nosniff");
+    return handle(reply, async () => {
+      const file = await reportExport.overview(await verifiedAuth(identity, request), request.query);
+      reply.header("content-type", file.contentType);
+      reply.header("content-disposition", `attachment; filename="${file.fileName}"`);
+      return reply.send(Buffer.from(file.bytes));
+    });
+  });
+
   app.get("/api/internal/reports/management", async (request, reply) => {
     reply.header("cache-control", "no-store");
     return handle(reply, async () => reporting.getManagementReport(await verifiedAuth(identity, request), request.query));

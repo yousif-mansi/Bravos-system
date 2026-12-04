@@ -1,16 +1,26 @@
-import type { ManagementReportDto } from "@bravos/contracts";
+import type { ManagementReportDto, SalesReportOverviewDto } from "@bravos/contracts";
 import type { RenderedReport } from "../application/ports.ts";
 import {
   displayNullCell,
   isPoundLabel,
   managementReportSheets,
   safeSpreadsheetText,
+  salesOverviewSheets,
   type ReportCell,
+  type ReportSheet,
 } from "../document/report-sheets.ts";
 
 export { safeSpreadsheetText } from "../document/report-sheets.ts";
 
-export async function renderManagementReportXlsx(report: ManagementReportDto): Promise<RenderedReport> {
+export function renderManagementReportXlsx(report: ManagementReportDto): Promise<RenderedReport> {
+  return renderSheetsXlsx(managementReportSheets(report));
+}
+
+export function renderSalesOverviewXlsx(report: SalesReportOverviewDto): Promise<RenderedReport> {
+  return renderSheetsXlsx(salesOverviewSheets(report));
+}
+
+async function renderSheetsXlsx(sheets: ReportSheet[]): Promise<RenderedReport> {
   const ExcelJSImport = await import("@ayocore/exceljs");
   const ExcelJS = ExcelJSImport.default;
   const workbook = new ExcelJS.Workbook();
@@ -19,7 +29,7 @@ export async function renderManagementReportXlsx(report: ManagementReportDto): P
   workbook.modified = new Date(0);
   workbook.calcProperties.fullCalcOnLoad = false;
 
-  for (const definition of managementReportSheets(report)) {
+  for (const definition of sheets) {
     const worksheet = workbook.addWorksheet(definition.nameAr.slice(0, 31), {
       views: [{ rightToLeft: true }],
       pageSetup: { orientation: "landscape", paperSize: 9, fitToPage: true, fitToWidth: 1 },

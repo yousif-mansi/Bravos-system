@@ -1,4 +1,4 @@
-import type { BranchDto, ManagementReportDto, VariantIdentityDto } from "@bravos/contracts";
+import type { BranchDto, ManagementReportDto, SalesReportOverviewDto, VariantIdentityDto } from "@bravos/contracts";
 import type { ReturnCorrectionReportingReader, SaleCorrectionReportingReader } from "@bravos/corrections";
 import type { ExpenseReportingReader } from "@bravos/expenses";
 import type { AuthenticatedStaff, VerifiedAuth } from "@bravos/identity";
@@ -46,6 +46,7 @@ export type ReportingReadUnitOfWork = {
 };
 
 export type ReportingServices = {
+  getSalesOverview(auth: VerifiedAuth | null, query: unknown): Promise<SalesReportOverviewDto>;
   getManagementReport(auth: VerifiedAuth | null, query: unknown): Promise<ManagementReportDto>;
   getManagementReportExportSnapshot(auth: VerifiedAuth | null, query: unknown): Promise<ManagementReportDto>;
 };

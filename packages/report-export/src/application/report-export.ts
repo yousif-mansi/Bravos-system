@@ -29,6 +29,15 @@ export function createReportExportServices(input: {
   renderer: ReportRenderer;
 }): ReportExportServices {
   return {
+    async overview(auth, rawQuery) {
+      const { format, reportQuery } = parseExportQuery(rawQuery, true);
+      const report = await input.reports.getSalesOverview(auth, reportQuery);
+      if (report.chart.length > MAX_DETAIL_ROWS[format]) {
+        throw new ReportExportValidationError("التقرير كبير جداً للتصدير. اختر فترة أضيق.");
+      }
+      const rendered = await input.renderer.renderOverview(format, report);
+      return { ...rendered, fileName: `bravos-sales-report-${report.period.from}-${report.period.to}.${rendered.extension}` };
+    },
     async management(auth, rawQuery) {
       const { format, reportQuery } = parseExportQuery(rawQuery);
       const report = await input.reports.getManagementReportExportSnapshot(auth, reportQuery);
@@ -48,12 +57,12 @@ export function createReportExportServices(input: {
   };
 }
 
-function parseExportQuery(value: unknown): { format: ReportExportFormat; reportQuery: Record<string, unknown> } {
+function parseExportQuery(value: unknown, overview = false): { format: ReportExportFormat; reportQuery: Record<string, unknown> } {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new ReportExportValidationError("مرشحات تصدير التقرير غير صالحة.");
   }
   const query = value as Record<string, unknown>;
-  if (Object.keys(query).some((key) => !EXPORT_QUERY_KEYS.has(key))) {
+  if (!overview && Object.keys(query).some((key) => !EXPORT_QUERY_KEYS.has(key))) {
     throw new ReportExportValidationError("مرشحات تصدير التقرير غير صالحة.");
   }
   if (query.format !== "pdf" && query.format !== "xlsx") {

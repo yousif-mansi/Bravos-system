@@ -102,6 +102,25 @@ export function createPostgresSaleCorrectionReportingReader(queryable: Queryable
 
 export function createPostgresReturnCorrectionReportingReader(queryable: Queryable): ReturnCorrectionReportingReader {
   return {
+    async listRefundPaymentsPage(input) {
+      const rows = await queryable.query<{ id: string; return_id: string; changed_at: Date; cash_amount_piasters: number | string }>(
+        `SELECT id,return_id,changed_at,cash_amount_piasters FROM recording_correction
+         WHERE return_id IS NOT NULL AND cash_direction='paid_out' AND changed_at >= $1 AND changed_at < $2
+           AND ($3::timestamptz IS NULL OR (changed_at,id) < ($3,$4::uuid))
+         ORDER BY changed_at DESC,id DESC LIMIT $5`,
+        [input.from, input.to, input.after?.occurredAt ?? null, input.after?.id ?? null, input.limit],
+      );
+      return rows.rows.map((row) => ({ id: row.id, returnId: row.return_id, occurredAt: row.changed_at,
+        amountPiasters: integer(row.cash_amount_piasters) }));
+    },
+    async listOnlinePaidValues(correctionIds) {
+      if (correctionIds.length === 0) return [];
+      const rows = await queryable.query<{ correction_id: string; return_line_id: string; paid: string }>(
+        `SELECT correction_id,return_line_id,SUM(quantity::bigint * paid_unit_piasters)::text AS paid
+         FROM recording_online_return_unit_value WHERE correction_id=ANY($1::uuid[])
+         GROUP BY correction_id,return_line_id`, [correctionIds]);
+      return rows.rows.map((row) => ({ correctionId: row.correction_id, returnLineId: row.return_line_id, paidPiasters: integer(row.paid) }));
+    },
     async listEffectiveFacts(returnIds) {
       if (returnIds.length === 0) return [];
       const [historyResult, latestResult] = await Promise.all([

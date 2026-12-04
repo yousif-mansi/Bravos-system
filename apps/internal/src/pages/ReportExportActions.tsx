@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { accountGeneration } from "../account-session.ts";
-import { ApiError, type ManagementReportQuery } from "../api.ts";
+import type { SalesReportQuery } from "@bravos/contracts";
+import { ApiError } from "../api.ts";
 import {
-  getManagementReportExport,
+  getSalesReportExport,
   type ReportExportFormat,
 } from "../report-export.ts";
 
-export function ReportExportActions({ query, staffId }: { query: ManagementReportQuery; staffId: string }) {
+export function ReportExportActions({ query, staffId }: { query: SalesReportQuery; staffId: string }) {
   const [downloading, setDownloading] = useState<ReportExportFormat | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -35,7 +36,7 @@ export function ReportExportActions({ query, staffId }: { query: ManagementRepor
     setError("");
     setNotice("");
     try {
-      const file = await getManagementReportExport(format, query, controller.signal);
+      const file = await getSalesReportExport(format, query, controller.signal);
       if (!stillCurrent()) return;
       triggerDownload(file);
       if (stillCurrent()) setNotice(format === "pdf" ? "بدأ تنزيل تقرير PDF." : "بدأ تنزيل تقرير Excel.");
@@ -49,22 +50,21 @@ export function ReportExportActions({ query, staffId }: { query: ManagementRepor
   }
 
   return (
-    <section className="card report-export" aria-labelledby="report-export-heading">
-      <div>
-        <h2 id="report-export-heading">تنزيل التقرير</h2>
-        <p className="muted">تستخدم الملفات الفترة والفروع والقناة والموظف المطبقة على التقرير المعروض.</p>
-      </div>
-      <div className="actions">
-        <button type="button" disabled={downloading !== null} onClick={() => void download("pdf")}>
-          {downloading === "pdf" ? "جارٍ تجهيز PDF…" : "تنزيل PDF"}
-        </button>
-        <button type="button" className="secondary" disabled={downloading !== null} onClick={() => void download("xlsx")}>
-          {downloading === "xlsx" ? "جارٍ تجهيز Excel…" : "تنزيل Excel"}
-        </button>
-      </div>
-      {error ? <div className="error" role="alert">{error}</div> : null}
-      {notice ? <p role="status">{notice}</p> : null}
-    </section>
+    <div className="reports-export">
+      <details>
+        <summary className="reports-export-toggle">تصدير</summary>
+        <div className="reports-export-options">
+          <button type="button" className="secondary" disabled={downloading !== null} onClick={() => void download("pdf")}>
+            {downloading === "pdf" ? "جارٍ تجهيز PDF…" : "تنزيل PDF"}
+          </button>
+          <button type="button" className="secondary" disabled={downloading !== null} onClick={() => void download("xlsx")}>
+            {downloading === "xlsx" ? "جارٍ تجهيز Excel…" : "تنزيل Excel"}
+          </button>
+        </div>
+      </details>
+      {error ? <p className="reports-export-feedback" role="alert">{error}</p> : null}
+      {notice ? <p className="sr-only" role="status">{notice}</p> : null}
+    </div>
   );
 }
 
